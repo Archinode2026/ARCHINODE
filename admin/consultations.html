@@ -256,15 +256,25 @@ body { font-family: 'Inter', 'Noto Sans KR', sans-serif; background: var(--gray-
         <!-- A-734(브론즈 62차 B62-7): 이 안내문이 **없는 단추**("Send Payment Link")를 가리키고,
              한 문장 안에서 「자동 발송」과 「수동 기록만」을 둘 다 말하고 있었다.
              A-732 가 이 줄에서 「Stripe 대시보드」만 바꾸고 뒤의 두 거짓은 두고 갔다.
-             ★ 이 화면은 **메일을 보내지 않는다** — `collection('mail')` 쓰기가 0곳이다.
-               「결제 + 미팅 잡기」는 파이어스토어 문서만 고친다(브론즈 62차 B62-6). -->
-        <div class="editor-hint">페이팔·Toss 등에서 결제 링크를 만들어 여기에 붙여넣기. <strong>이 화면은 메일을 보내지 않는다</strong> — 링크는 기록만 되고, 손님에게는 직접 보내야 한다에 발송 (브랜드에서 직접 처리 — 지금은 수동 발송 기록만).</div>
+             ★ A-735(2026-11-28): 이제 **보낸다.** A-734 때는 쓰기가 0곳이라
+               「보내지 않는다」고 적었는데, 공개 쪽이 두 번 약속하고 있어서
+               `cons_sendAnswerMail()` 을 놓았다. 「결제 + 미팅 잡기」와
+               「사전 답변으로 종료」 둘 다 손님에게 메일이 나간다. -->
+        <div class="editor-hint">페이팔·Toss 등에서 결제 링크를 만들어 여기에 붙여넣기. <strong>「결제 + 미팅 잡기」를 누르면 이 링크가 손님 이메일로 나갑니다</strong>에 발송 (브랜드에서 직접 처리 — 지금은 수동 발송 기록만).</div>
 
         <label for="inMeetingAt" style="font-size:0.85rem;font-weight:600;display:block;margin:18px 0 6px;">Meeting Schedule (미팅 일정)</label>
         <input type="datetime-local" class="editor-input short" id="inMeetingAt" style="min-height:unset;padding:11px 14px;">
       </div>
 
     </div>
+    <!-- A-735: 어느 단추가 손님에게 메일을 보내는지 눌러 보기 전에 알 수 있어야 한다.
+         A-723 이 배운 것 — 보내지 않는 것을 보냈다고 적으면 손님이 없는 메일을 기다린다.
+         그 반대도 같다: 보내는데 안 보낸다고 알면 어드민이 같은 답을 손으로 또 보낸다. -->
+    <p style="font-size:0.8rem;color:#5d564c;margin:0 0 10px;padding:8px 12px;background:#fdf8ee;border-radius:6px;">
+      <i class="fas fa-envelope" style="margin-right:6px;"></i>
+      <strong>사전 답변으로 종료</strong>와 <strong>결제 + 미팅 잡기</strong>는 손님에게 <strong>이메일이 나갑니다</strong>.
+      Triage·미팅 완료·거절은 나가지 않습니다.
+    </p>
     <div class="modal-foot">
       <button class="act-btn act-triage" id="btnTriage"><i class="fas fa-search"></i> Triage 완료</button>
       <button class="act-btn act-written" id="btnWritten"><i class="fas fa-pen"></i> 사전 답변으로 종료</button>
@@ -506,6 +516,85 @@ document.getElementById('btnReject').addEventListener('click', async function() 
   doAction('rejected', { reviewerNote: note });
 });
 
+/* ── 자문 답변 메일 (A-735, 2026-11-28) ─────────────────────────────────
+   **이 화면은 메일을 보내지 않고 있었다.** 그런데 공개 쪽은 두 번 약속한다 —
+   `request-consultation.html:306`(폼 안내)과 `:420`(성공 화면)이 「2영업일 이내에
+   이메일로 회신드립니다 — 결제 링크와 함께 세션 일정을 잡거나, 짧은 서면 답변을」.
+   어드민이 사전 답변을 `Reviewer Note` 에 적고 「사전 답변으로 종료」를 누르면
+   그 답은 **파이어스토어에만** 남고 손님은 영영 아무것도 받지 않았다
+   (브론즈 62차 B62-6). 자문은 유료 전환 경로다.
+
+   2026-11-28 승리님: 「답변은 내가 어드민 화면에서 보내고 있어」 —
+   보내는 화면은 **1:1 문의**(`view-inquiries.js`)이고 자문은 다른 화면이다.
+   그래서 자문에도 같은 길을 놓는다.
+
+   ★ `admin/js/view-inquiries.js` 의 `inq_sendAnswerMail()` 패턴을 그대로 따른다:
+     평문 · `to` + `message.subject/text` 만(A-569 가 규칙에서 키를 못 박았다) ·
+     제목은 190자에서 자른다(`subject.size() < 200`) · 실패하면 토스트로 알린다
+     (A-577: 「여기만 조용하면 어드민은 손님이 받은 줄 안다」).
+   ★ `replyTo` 는 **담을 수 없다**(규칙이 세 키만 허용). 그래서 본문에
+     `office@archinode.org` 로 회신하라고 적는다 — 「본 메일로 회신」은 `noreply@`
+     로 가므로 쓰지 않는다(브론즈 62차 B62-1). */
+var CONSULT_SUBJECT_MAX = 190;
+function cons_subject(companyName) {
+  var s = '[ARCHINODE] Your consultation request';
+  var c = String(companyName || '').replace(/\s+/g, ' ').trim();
+  if (c) s += ' — ' + c;
+  return s.length > CONSULT_SUBJECT_MAX ? s.slice(0, CONSULT_SUBJECT_MAX - 1) + '…' : s;
+}
+function cons_meetingText(ts) {
+  /* `new Date(null)` 은 1970-01-01 이고 `isNaN` 에 걸리지 않는다. 부르는 쪽이
+     `if (extras.meetingAt)` 로 막고는 있지만, 막는 곳과 찍는 곳이 떨어져 있으면
+     나중에 한쪽만 고쳐진다. 그래서 여기서도 막는다. */
+  if (!ts) return '(to be confirmed)';
+  var dt = ts.toDate ? ts.toDate() : new Date(ts);
+  if (isNaN(dt.getTime())) return '(to be confirmed)';
+  var off = -dt.getTimezoneOffset();                 // 분, 동쪽이 +
+  var sign = off < 0 ? '-' : '+', a = Math.abs(off);
+  var local = formatDate(dt) + ' (UTC' + sign + pad(Math.floor(a / 60)) + ':' + pad(a % 60) + ')';
+  var u = dt.getUTCFullYear() + '-' + pad(dt.getUTCMonth() + 1) + '-' + pad(dt.getUTCDate()) +
+          ' ' + pad(dt.getUTCHours()) + ':' + pad(dt.getUTCMinutes());
+  return local + ' = ' + u + ' UTC';
+}
+function cons_sendAnswerMail(d, newStatus, extras) {
+  var to = String((d && d.email) || '').trim();
+  if (!(to.length > 5 && to.indexOf('@') > 0)) {
+    showToast('상태는 바꿨으나 이메일이 없어 안내를 보내지 못했습니다.', 'warn');
+    return Promise.resolve();
+  }
+  var name = String((d && d.contactName) || 'there');
+  var lines = ['Dear ' + name + ',', ''];
+  if (newStatus === 'completed' && extras && extras.resolutionType === 'written-answer') {
+    lines.push('Thank you for your consultation request. Here is our answer:');
+    lines.push('');
+    lines.push(String((extras.reviewerNote || '')).trim() || '(no answer text was entered)');
+  } else if (newStatus === 'scheduled') {
+    lines.push('Thank you for your consultation request. To book your session, please complete payment here:');
+    lines.push('');
+    lines.push(String((extras && extras.paymentLink) || ''));
+    if (extras && extras.meetingAt) {
+      lines.push('');
+      /* A-735: **시간대 없는 시각은 유럽 쪽에서 다른 시각으로 읽힌다.**
+         어드민은 한국에서 입력하므로 `formatDate` 는 KST 로 찍는데, 밀라노 브랜드는
+         「10:00」을 CET 로 읽는다. 그래서 오프셋과 UTC 를 같이 적는다 —
+         자기 시간대로 환산하는 일을 손님에게 맡기지 않는다. */
+      lines.push('Proposed meeting time: ' + cons_meetingText(extras.meetingAt));
+    }
+  } else {
+    return Promise.resolve();   // 거절·분류 등은 메일을 보내지 않는다
+  }
+  lines.push('', 'If you have further questions, write to office@archinode.org.', '',
+             'Best regards,', 'ARCHINODE Team', 'https://archinodekr.com');
+  return db.collection('mail').add({
+    createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+    to: to,
+    message: { subject: cons_subject(d && d.companyName), text: lines.join('\n') }
+  }).catch(function (err) {
+    console.warn('[consultations] answer mail skipped:', err);
+    showToast('상태는 바꿨으나 안내 메일을 큐에 넣지 못했습니다.', 'error');
+  });
+}
+
 function doAction(newStatus, extras) {
   if (!currentDoc) return;
   var logDoc = currentDoc;   // 2단계: 활동 로그용 스냅샷 (then 시점엔 closeModal 로 null 일 수 있음)
@@ -515,6 +604,8 @@ function doAction(newStatus, extras) {
   }, extras || {});
   db.collection('consultations').doc(currentDoc.id).update(updates)
     .then(function() {
+      /* A-735: 상태를 바꾼 **뒤에** 보낸다 — 쓰기가 실패하면 메일도 안 나간다. */
+      cons_sendAnswerMail(logDoc, newStatus, extras || {});
       logAdmin({ action: 'consultation.status', target: { col: 'consultations', id: logDoc.id, label: logDoc.companyName || '' }, from: logDoc.status || '', to: newStatus, note: (extras && (extras.reviewerNote || extras.triageNote)) || '' });   // 2단계: 활동 로그
       showToast('업데이트 완료', 'success');
       closeModal();
