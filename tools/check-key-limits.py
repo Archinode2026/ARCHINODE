@@ -106,8 +106,20 @@ def main() -> int:
     #   **경로 조각 `{brandId}`** 의 여는 괄호였다. 그래서 몸통이 `brandId}` 한 조각이 되고
     #   조건에 걸려 **블록 0개**가 됐다 — 「통과」가 아니라 **아무것도 안 본 것**이었다.
     #   경로를 통째로 건너뛰고 **그 다음** `{` 부터 센다.
+    # ★ A-742(2026-11-28): **뿌리 경로가 컬렉션으로 세어지고 있었다.**
+    #   `match /databases/{database}/documents {` 도 이 정규식에 걸리고, 그 몸통은
+    #   **파일 전체**다. 그래서 안쪽에서 처음 만나는 `hasOnly` 를 자기 것처럼 주워
+    #   「블록 8개」라고 셌다 — 같은 키 13개가 두 번 보고됐다.
+    #   전에는 가려져 있었다: 파일 순서상 첫 `allow create` 가 `brands`(:166)이고
+    #   그때는 `hasOnly` 가 없어서 뿌리 블록도 키 0개로 건너뛰어졌다. `brands` 에
+    #   울타리를 치는 순간 뿌리가 그것을 주워 왔다.
+    #   **지어낸 블록이 하나 섞이면 이 검사기의 수는 믿을 수 없다**(A-736 과 같은 종류:
+    #   세는 쪽이 조용히 틀리면 「통과」가 거짓이 된다). 뿌리는 컬렉션이 아니므로 뺀다.
+    ROOT_PATH = '/databases/{database}/documents'
     for m in re.finditer(r'match\s+(/[\w\-/{}]+)\s*\{', code):
         path = m.group(1)
+        if path == ROOT_PATH:
+            continue
         coll = path.strip('/').split('/')[0]          # 면제 명부가 쓰는 이름
         name = path.strip('/').replace('{', '<').replace('}', '>')   # 사람이 읽을 이름
         start = m.end()

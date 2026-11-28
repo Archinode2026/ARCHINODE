@@ -685,12 +685,57 @@ async function updateBrand(docId, newStatus) {
         statusChangedAt: firebase.firestore.FieldValue.serverTimestamp(),
         statusChangedBy: (auth.currentUser && auth.currentUser.uid) || ''
     };
-    if (newStatus === 'approved' && prevRead && !prevApprovedAt) {
-        /* A-726(2026-11-26): 무료 기간이 승인일 기준 3개월이 되면서, 이 한 줄이
-           기간을 되돌리는 자리가 됐다. 전에는 approved 가 될 때마다 덮어썼는데
-           — 정지됐다 다시 승인되면 무료 3개월이 **처음부터 다시** 시작된다.
-           첫 승인에만 찍는다. A-723 의 비밀번호 메일과 같은 꼴의 조건이다. */
-        updateData.approvedAt = firebase.firestore.FieldValue.serverTimestamp();
+    /* ★ A-742(브론즈 64차 B64-2·B64-3, 2026-11-28) — **근거를 바꿨다.**
+
+       A-726 은 `!prevApprovedAt` 로 「이미 값이 있으면 건드리지 않는다」고 했다.
+       그런데 그 값은 **신청자가 만들 때 직접 넣을 수 있었다**(create 규칙에
+       키 울타리가 없었다 — 같은 날 `firestore.rules` 에서 막았다). 위조된
+       `approvedAt: 2030-01-01` 이 있으면 이 조건이 거짓이 되어 **덮지 않고**,
+       화면 둘이 「2030년까지 무료」를 같이 보여 줬다. 돈을 내야 하는 사람이
+       자기 청구 시작일을 쓸 수 있었다.
+
+       그리고 B64-3: 승인은 됐는데 `approvedAt` 이 없는 옛 브랜드를 메우는 길이
+       「한 번 더 승인」이었고, 그러면 `serverTimestamp()` 가 **오늘**로 찍혀
+       그 브랜드가 무료 3개월을 **새로 받았다** — A-726 이 막으려던 리셋이
+       「메우기」라는 이름으로 남아 있었다.
+
+       ★ 둘의 답이 같다: **브랜드 문서가 스스로 말하는 값을 믿지 말고,
+         어드민만 쓸 수 있는 감사 이력(`internal/moderation.history[]`, A-009)에서
+         가장 이른 `approved` 를 끌어온다.** 그 이력은 신청자가 쓸 수 없다
+         (`firestore.rules` 의 `notChangingAny([… 'history'])`).
+
+       - 이력에 `approved` 가 있다 → 전에 승인된 적이 있다 → **그 가장 이른 날**.
+         위조 값도 이것으로 덮인다. 옛 브랜드의 메우기도 진짜 날짜를 받는다.
+       - 이력에 없고 `prevStatus === 'pending'` → **첫 승인이다** → 지금 시각.
+         (위조 경로는 항상 여기로 온다 — 신청자는 status 를 바꿀 수 없으므로
+          `suspended`/`rejected` 에 도달할 수 없다.)
+       - 이력에 없고 `prevStatus !== 'pending'`(정지·거절에서 복구) → 이력이
+         생기기 전(A-009 전) 브랜드다 → 기존 `approvedAt` 을 **지킨다**.
+         여기서 지금 시각을 찍으면 A-726 의 리셋이 되살아난다. */
+    if (newStatus === 'approved' && prevRead) {
+        var firstApprovedIso = '';
+        try {
+            var modSnap = await db.collection('brands').doc(docId)
+                                  .collection('internal').doc('moderation').get();
+            var hist = (modSnap.exists && Array.isArray(modSnap.data().history))
+                       ? modSnap.data().history : [];
+            for (var hi = 0; hi < hist.length; hi++) {
+                var h = hist[hi];
+                if (!h || h.status !== 'approved' || !h.at) continue;
+                var t = Date.parse(h.at);
+                if (isNaN(t)) continue;                         // 못 읽는 값은 버린다
+                if (t > Date.now() + 86400000) continue;        // 미래 날짜는 버린다
+                if (!firstApprovedIso || t < Date.parse(firstApprovedIso)) firstApprovedIso = h.at;
+            }
+        } catch (e) {
+            console.warn('[approve] 감사 이력 조회 실패 — 승인일 판정에 쓰지 않는다:', e);
+        }
+        if (firstApprovedIso) {
+            updateData.approvedAt = firebase.firestore.Timestamp.fromDate(new Date(firstApprovedIso));
+        } else if (prevStatus === 'pending' || !prevApprovedAt) {
+            updateData.approvedAt = firebase.firestore.FieldValue.serverTimestamp();
+        }
+        // 그 밖(이력 없음 + pending 아님 + 값 있음)은 기존 값을 그대로 둔다
     }
     const moderationUpdate = {
         // 2단계: 상태 이력 덧붙이기 (검수대장 A-009) — reviewIssues 의 history 패턴과 동일

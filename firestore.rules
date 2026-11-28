@@ -163,11 +163,71 @@ service cloud.firestore {
          대신 공개 문서가 **실제로 담는** 것 중 목록에 꼭 있어야 하는
          `slug` 를 요구한다 — 없으면 디렉터리에서 주소를 만들 수 없다.
          ★ 이 파일은 git push 로 올라가지 않는다. **따로 게시해야 효력이 생긴다.** */
+      /* ★★ A-742(브론즈 64차 B64-2, 2026-11-28) — **돈이 걸린 구멍이었다.**
+
+         이 create 규칙에는 `keys().hasOnly()` 가 **없었다.** 이 파일의 다른
+         자기-쓰기 컬렉션은 전부 갖고 있는데(`:336`·`:459`·`:518`·`:539`·`:688`·`:728`)
+         `brands` 만 예외였다. 그래서 신청자가 폼을 거치지 않고(콘솔·SDK 직접 호출)
+         자기 문서를 만들 때 **`approvedAt: Timestamp(2030-01-01)` 을 같이 넣을 수
+         있었다.** 그 뒤 어드민이 승인을 누르면 `admin/dashboard.html` 의
+         `!prevApprovedAt` 이 거짓이 되어 **그 값을 덮지 않고**, `fpStatus` 가
+         「2030년까지 무료」를 돌려주고 어드민 상세와 브랜드 포털이 **둘 다 같은
+         거짓말**을 보여 줬다(한 곳에서 계산하므로 어긋남조차 안 보인다).
+
+         A-726 이 「전역 날짜를 쓸 때는 아무 뜻 없던 필드가, 기준이 되는 순간
+         **돈이 걸린 자리**가 됐다」고 정확히 적고 **재승인 쪽 덮어쓰기만** 막았다.
+         **만드는 쪽은 안 봤다.** 돈을 내야 하는 사람이 자기 청구 시작일을 쓸 수
+         있었고, 그것이 우리 화면의 유일한 근거였다.
+
+         열쇠 13개는 `list-your-brand.html:882` 의 `.set({...})` 에서 기계로
+         뽑았다(손으로 세면 하나 빠진다). 폼이 `approvedAt: null` 을 쓰므로
+         열쇠 자체는 허용하되 **값이 null 이어야 한다**고 못 박는다 — 걷어내면
+         폼이 깨진다. 보호 필드 넷(`statusReason`·`statusChangedAt`·
+         `statusChangedBy`·`history`)은 `hasOnly` 가 통째로 막는다.
+         ★ 이 파일은 git push 로 올라가지 않는다. **따로 게시해야 효력이 생긴다.** */
       allow create: if isOwner(brandId)
                     && isNewStatusPending()
                     && passesHoneypot()
                     && request.resource.data.brandName is string
-                    && request.resource.data.slug is string;
+                    && request.resource.data.slug is string
+                    && request.resource.data.keys().hasOnly([
+                         'brandName', 'slug', 'country', 'website', 'category',
+                         'productType', 'description', 'status', 'createdAt',
+                         'approvedAt', 'products', 'magazineArticles', 'hp'
+                       ])
+                    && (!('approvedAt' in request.resource.data)
+                        || request.resource.data.approvedAt == null)
+                    /* 길이 상한 — `leads`·`consultations` 와 같은 까닭이다(A-485·A-477):
+                       상한이 없으면 문서가 1MiB 까지 부풀고, 그 값이 메일 제목에
+                       들어가면 `subject.size() < 200` 에 걸려 **승인은 됐는데 안내
+                       메일이 거부**된다(A-734 B62-4). `brandName` 은 실제로 세 메일의
+                       제목에 들어간다(`list-your-brand.html:963`,
+                       `admin/bim-requests.html:389`, `brand-portal/article-editor.js:421`).
+                       폼 칸에 `maxlength` 가 **하나도 없어서**(다섯 칸 전부) 브라우저도
+                       막아 주지 않는다. 값은 넉넉히 잡았다 — 정당한 신청을 깨지 않는 선.
+                       ⚠️ **이것은 create 만 막는다.** 본인 `update` 쪽은 아직 상한이
+                          없다(아래 update 절 주석 참조) — A-743 에 칸 목록과 함께 적어 뒀다. */
+                    && request.resource.data.brandName.size() <= 200
+                    && request.resource.data.slug.size() <= 128
+                    && (!('country' in request.resource.data)
+                        || request.resource.data.country.size() <= 100)
+                    && (!('website' in request.resource.data)
+                        || request.resource.data.website.size() <= 500)
+                    && (!('productType' in request.resource.data)
+                        || request.resource.data.productType.size() <= 200)
+                    && (!('description' in request.resource.data)
+                        || request.resource.data.description.size() <= 5000)
+                    && (!('category' in request.resource.data)
+                        || (request.resource.data.category is list
+                            && request.resource.data.category.size() <= 20))
+                    && (!('createdAt' in request.resource.data)
+                        || request.resource.data.createdAt is timestamp)
+                    /* 생성 때는 반드시 빈 목록이다(`list-your-brand.html:900-901`).
+                       정확한 크기로 못 박는 것이 상한보다 조인 것이다. */
+                    && (!('products' in request.resource.data)
+                        || request.resource.data.products.size() == 0)
+                    && (!('magazineArticles' in request.resource.data)
+                        || request.resource.data.magazineArticles.size() == 0);
 
       // 수정:
       //   - 어드민: status를 4값 중 하나로만 변경 가능
