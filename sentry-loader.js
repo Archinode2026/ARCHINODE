@@ -20,9 +20,22 @@
      ② **동의 게이트를 단다.** 이 로더는 `analytics-loader.js` 와 달리
         `__cookieConsent` 를 보지 않습니다 — 지금 꼴로 켜면 동의 없이 보냅니다
      ③ `beforeSend` 가 쿠키만 지웁니다. URL 질의문자열·사용자 식별자도 지울지 정한다
+     ④ **DSN 의 호스트가 `_headers` 의 `connect-src` 에 실제로 들어 있는지 확인한다.**
+        지금 허용은 `https://*.ingest.sentry.io` 하나뿐입니다. 그런데 CSP 와일드카드는
+        **접미사 비교**입니다 — `*.ingest.sentry.io` 는 `.ingest.sentry.io` 로 **끝나는**
+        호스트만 맞습니다(W3C CSP3 host-part 일치 규칙).
+        Sentry 문서가 쓰는 꼴은 둘입니다(docs.sentry.io/security-legal-pii/security/ip-ranges):
+          · `o<번호>.ingest.sentry.io`          → 맞음 ✔
+          · `o<번호>.<지역>.ingest.sentry.io`   → 맞음 ✔
+          · `o<번호>.ingest.de.sentry.io`       → **안 맞음** ✘ (EU 데이터 지역 필수 꼴)
+        ★ 아키노드는 유럽 브랜드를 다루므로 **EU 데이터 지역을 고를 법합니다.**
+        그 경우 오류가 하나도 안 올라오는데 코드는 멀쩡해 보입니다 —
+        콘솔에만 `connect-src` 위반이 찍히고, 그걸 볼 사람이 없습니다.
+        DSN 을 받은 뒤 **@ 뒤부터 / 앞까지를 그대로 복사해** `connect-src` 에 넣으십시오.
+        ⚠️ `_headers` 의 CSP 는 승리님께 먼저 확인받고 고치는 것이 규칙입니다(A-734 참조).
 
-   `tools/check-processor-disclosure.py` 가 이 셋을 지킵니다 — DSN 이 채워졌는데
-   방침에 Sentry 가 없으면 울립니다. */
+   `tools/check-processor-disclosure.py` 가 ①을 지킵니다 — DSN 이 채워졌는데
+   방침에 Sentry 가 없으면 울립니다. ②③④ 는 아직 사람이 봐야 합니다. */
 (function(){
   var DSN = null; // TODO: Sentry DSN 여기 넣기 — **위 주석을 먼저 읽으세요**
   if (!DSN) return;
