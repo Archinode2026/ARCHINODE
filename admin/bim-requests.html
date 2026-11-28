@@ -382,10 +382,16 @@ async function approveRequest(id) {
           '■ 다운로드 링크: ' + downloadLink,
           '* 본 링크는 발송일로부터 7일간 유효합니다.',
           '',
+          /* A-737: 이 줄은 손님에게 이 메일에 답장하라고 안내했다. 그런데 FROM 은 `noreply@archinodekr.com`
+             이고 `firestore.rules` 의 `mailKeysOk()` 는 `to`·`message`·`createdAt` 세 키만
+             허용해서 `replyTo` 를 담을 수 없다(A-569). 회신하면 아무 데도 닿지 않았다.
+             ★ 이 메일은 **다음 영업 단계 전체**가 회신에 걸려 있었다 — 샘플·기술사양·RFQ.
+             유럽 제조사와 연결해 준다고 적어 두고 연결을 요청할 길을 막아 둔 셈이다
+             (브론즈 62차 B62-1). 주소를 적는 쪽으로 바꿨다. */
           '■ 안내 및 주의사항:',
           '1. 본 데이터는 신청하신 프로젝트의 설계 검토 및 도면 반영(Spec-in) 목적으로만 사용 권한이 부여됩니다.',
           '2. 제3자 무단 배포, 상업적 복제, 역설계를 통한 유사 제품 제작은 저작권법 및 라이선스 규정에 의해 엄격히 금지됩니다.',
-          '3. 향후 샘플 요청, 상세 기술 사양 협의, 또는 견적(RFQ)이 필요하신 경우 본 메일로 회신 주시면 유럽 제조사 본사와 직접 연결해 드립니다.',
+          '3. 향후 샘플 요청, 상세 기술 사양 협의, 또는 견적(RFQ)이 필요하신 경우 office@archinode.org 로 메일 주시면 유럽 제조사 본사와 직접 연결해 드립니다.',
           '',
           '감사합니다.',
           'archinodekr 운영팀 드림',
@@ -404,7 +410,7 @@ async function approveRequest(id) {
           '■ Terms of use:',
           '1. This data may be used only for design review and spec-in on the project you named.',
           '2. Redistribution to third parties, commercial reproduction, and reverse-engineering to make similar products are strictly prohibited under copyright law and the licence terms.',
-          '3. For samples, detailed specifications or a quote (RFQ), reply to this email and we will connect you directly with the European manufacturer.',
+          '3. For samples, detailed specifications or a quote (RFQ), write to office@archinode.org and we will connect you directly with the European manufacturer.',
           '',
           'Kind regards,',
           'The archinodekr team'

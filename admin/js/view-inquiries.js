@@ -338,7 +338,10 @@ function inq_sendAnswerMail(it, answer) {
         'You can also read this answer in your Brand Portal (Support tab):',
         INQ_PORTAL_URL,
         '',
-        'If you have further questions, reply to this email or contact office@archinode.org',
+        /* A-737: 「reply to this email or」를 뺐다 — FROM 이 noreply@ 이고 규칙이
+           replyTo 를 막아(mailKeysOk) 회신은 닿지 않는다. 대안이 뒤에 있긴 했지만
+           먼저 읽히는 안내가 막힌 길이면 손님은 먼저 그 길로 간다. */
+        'If you have further questions, write to office@archinode.org',
         '',
         'Best regards,',
         'ARCHINODE Team',
