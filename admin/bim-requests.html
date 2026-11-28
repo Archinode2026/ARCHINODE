@@ -355,11 +355,26 @@ async function approveRequest(id) {
        적는다. */
     var mailToRequester = false;
     var mailToBrand = null;      // null = 보낼 브랜드 주소가 없었다
+    /* A-740(브론즈 63차 B63-3): **신청자 주소를 아무도 보지 않았다.**
+       메일 쓰기 16곳 중 15곳은 `to` 를 가드하는데 이 자리만 `d.email` 을
+       그대로 넣었다. 그리고 규칙도 이 자리를 안 본다 — 어드민 갈래는
+       `isAdmin() && mailKeysOk()` 뿐이고 `mailKeysOk()` 는 `to` 의 꼴도
+       길이도 보지 않는다(그건 `mailShapeOk()` 쪽에만 있다). `bim-requests`
+       create 도 `email.size() <= 254` 만 요구해서 **빈 문자열이 통과한다.**
+       빈 주소면 ① 규칙이 받고 ② `mail` 에 문서가 들어가고 ③ 발송이 실패하고
+       ④ `mailToRequester = true` 가 되어 토스트가 「안내 메일을 큐에 넣었습니다」
+       라고 말한다. A-573 이 이 토스트를 「보낸 것만 보냈다고 적는다」로 고쳤는데
+       **빈 주소는 「보냈다」 쪽으로 세였다.** 어드민은 손님이 7일 링크를 받은 줄 안다.
+       (`undefined` 는 SDK 가 던져서 catch 로 떨어지므로 안전했다 — 빈 문자열만
+        위험했다. 폼은 `type="email" required` 지만 SDK 직접 호출은 지나간다.) */
+    var reqTo = String(d.email || '').trim();
+    var reqToOk = reqTo.length > 5 && reqTo.indexOf('@') > 0;
     try {
+    if (!reqToOk) throw new Error('신청자 이메일이 비어 있거나 꼴이 아니다: ' + JSON.stringify(d.email || ''));
     // 국내 신청자용 다운로드 안내 메일
     await db.collection('mail').add({
       createdAt: firebase.firestore.FieldValue.serverTimestamp(),  // 2026-11-02 QA: 발송 추적용 생성시각
-      to: d.email,
+      to: reqTo,
       message: {
         /* A-572(브론즈 41차 ⑨): 이 메일이 **한국어 하나뿐**이었다. 그런데 신청
            폼은 영어로도 제출된다(제품 쪽의 두 언어 전문). 영어로 신청한 손님은
@@ -367,7 +382,7 @@ async function approveRequest(id) {
            라이선스 고지는 읽혀야 효력이 있다.
            신청서에 언어를 담아 두지 않아 어느 쪽인지 알 길이 없으므로, 둘 다
            보낸다. (나중에 신청 때 언어를 함께 담으면 한쪽만 보낼 수 있다.) */
-        /* A-734(브론즈 62차 B62-4): 메일 13곳 중 이 둘만 180자 자르기가 없었다.
+        /* A-734(브론즈 62차 B62-4): 메일 쓰기 자리 중 이 둘만 180자 자르기가 없었다.
            규칙은 `subject.size() < 200` 을 요구하는데 고정부가 63자고, `bim-requests` 는
            `productName`·`brandName` 에 길이 상한이 없다(B62-16 — 같이 고쳤다).
            길면 **승인은 됐는데 다운로드 안내 메일이 규칙에 거부**된다. */

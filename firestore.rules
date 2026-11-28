@@ -576,7 +576,14 @@ service cloud.firestore {
          `message.html` 에 임의 내용을 담으면 **ARCHINODE 이름으로 임의 주소에
          임의 메일**이 나간다 — A-477 이 막으려던 바로 그 일이 옆문으로 열려
          있었다. 첨부(`attachments.path`)는 URL·로컬 경로를 읽으므로 더 나쁘다.
-         키를 못 박는다. 지금 메일을 넣는 13곳은 전부 `to`·`message`·`createdAt`
+         키를 못 박는다.
+         ★ A-740(2026-11-28): 이 숫자는 **썩습니다.** A-735 가 한 곳을 늘렸을 때
+           「13곳」이 그대로 남아, 「전수 확인」이라고 적힌 수가 실제와 달랐습니다
+           (브론즈 63차 B63-1). 숫자를 믿지 말고 **직접 세십시오**:
+             grep -rn "collection('mail')\.add(\|collection('mail')\.doc()" \
+               --include=*.html --include=*.js . | grep -v node_modules | wc -l
+           (`admin/js/view-dashboard.js` 의 `.orderBy(...)` 는 읽기라 셈에서 빠집니다.)
+         지금 메일을 넣는 16곳(2026-11-28 직접 셈)은 전부 `to`·`message`·`createdAt`
          셋만 쓰고, `message` 안은 `subject`·`text` 뿐이다(전수 확인).
          시각도 지어낼 수 없게 request.time 으로 묶는다. */
       function mailKeysOk() {

@@ -260,7 +260,7 @@ body { font-family: 'Inter', 'Noto Sans KR', sans-serif; background: var(--gray-
                「보내지 않는다」고 적었는데, 공개 쪽이 두 번 약속하고 있어서
                `cons_sendAnswerMail()` 을 놓았다. 「결제 + 미팅 잡기」와
                「사전 답변으로 종료」 둘 다 손님에게 메일이 나간다. -->
-        <div class="editor-hint">페이팔·Toss 등에서 결제 링크를 만들어 여기에 붙여넣기. <strong>「결제 + 미팅 잡기」를 누르면 이 링크가 손님 이메일로 나갑니다</strong>에 발송 (브랜드에서 직접 처리 — 지금은 수동 발송 기록만).</div>
+        <div class="editor-hint">페이팔·Toss 등에서 결제 링크를 만들어 여기에 붙여넣기. <strong>「결제 + 미팅 잡기」를 누르면 이 링크가 손님 이메일로 나갑니다.</strong></div>
 
         <label for="inMeetingAt" style="font-size:0.85rem;font-weight:600;display:block;margin:18px 0 6px;">Meeting Schedule (미팅 일정)</label>
         <input type="datetime-local" class="editor-input short" id="inMeetingAt" style="min-height:unset;padding:11px 14px;">
@@ -595,8 +595,22 @@ function cons_sendAnswerMail(d, newStatus, extras) {
   });
 }
 
+/* A-740(B63-7): **잠금이 0겹이었다.** 「결제 + 미팅 잡기」는 확인창조차 없어서
+   빠르게 두 번 누르면 손님이 같은 결제 링크 메일을 두 통 받았다. 위험 구간은
+   첫 쓰기가 끝나기 전 1초 — 느린 연결에서 「반응이 없네」 하고 다시 누르는 그 순간이다.
+   `admin/js/view-inquiries.js` 의 `inq_saveAnswer` 는 세 겹인데(`saving` 깃발 ·
+   단추 비활성화 · 같은 답 중복 저장 차단) 이쪽은 하나도 없었다. */
+var consSaving = false;
 function doAction(newStatus, extras) {
   if (!currentDoc) return;
+  if (consSaving) return;
+  consSaving = true;
+  var footBtns = document.querySelectorAll('.modal-foot .act-btn');
+  for (var bi = 0; bi < footBtns.length; bi++) footBtns[bi].disabled = true;
+  function consUnlock() {
+    consSaving = false;
+    for (var ui = 0; ui < footBtns.length; ui++) footBtns[ui].disabled = false;
+  }
   var logDoc = currentDoc;   // 2단계: 활동 로그용 스냅샷 (then 시점엔 closeModal 로 null 일 수 있음)
   var updates = Object.assign({
     status: newStatus,
@@ -604,15 +618,22 @@ function doAction(newStatus, extras) {
   }, extras || {});
   db.collection('consultations').doc(currentDoc.id).update(updates)
     .then(function() {
-      /* A-735: 상태를 바꾼 **뒤에** 보낸다 — 쓰기가 실패하면 메일도 안 나간다. */
-      cons_sendAnswerMail(logDoc, newStatus, extras || {});
       logAdmin({ action: 'consultation.status', target: { col: 'consultations', id: logDoc.id, label: logDoc.companyName || '' }, from: logDoc.status || '', to: newStatus, note: (extras && (extras.reviewerNote || extras.triageNote)) || '' });   // 2단계: 활동 로그
       showToast('업데이트 완료', 'success');
+      /* A-740(B63-8): **성공 토스트보다 뒤에 부른다.** A-735 는 이 두 줄을 거꾸로
+         놓았다 — 그러면 「이메일이 없어 못 보냈다」 경고가 같은 틱에서 바로
+         초록 「업데이트 완료」에 덮여 어드민이 못 본다. `view-inquiries.js:293-294`
+         가 성공 토스트를 먼저 띄우고 메일을 나중에 부르는 것이 바로 이 까닭이다.
+         A-735 는 「패턴을 그대로 따른다」고 적었는데 이 두 줄만 뒤집혀 있었다.
+         상태 변경이 실패하면 `.catch` 로 가므로 메일은 여전히 안 나간다. */
+      cons_sendAnswerMail(logDoc, newStatus, extras || {});
+      consUnlock();
       closeModal();
       loadConsultations();
     })
     .catch(function(err) {
       console.error(err);
+      consUnlock();   // A-740: 실패했으면 다시 누를 수 있어야 한다
       showToast('실패: ' + err.message, 'error');
     });
 }
