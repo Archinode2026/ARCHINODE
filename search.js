@@ -7,6 +7,13 @@
   var searchInput = null;
   var resultsContainer = null;
   var isLoaded = false;
+  /* A-746: 어느 자료를 못 읽었는지 — 비어 있으면 전부 읽힌 것이다.
+     ★ **다른 선언들과 같은 자리에 둔다.** 처음에는 `renderResults` 바로 앞에
+       뒀는데, `var` 는 선언만 끌어올리고 **대입은 안 끌어올린다** — 초기화가
+       그 줄보다 먼저 돌면 `undefined.push` 로 터진다. 지금 호출 순서로는
+       안 터지지만(300행에서 부른다), 선언 위치에 기대는 코드는 순서가 바뀌는
+       날 조용히 깨진다. */
+  var searchDegraded = [];
   var brandIndex = null; // Firestore 승인 브랜드 목록 캐시 (A-072: 정적 search-index.json엔 brand 타입이 없음)
   var brandIndexLoading = false;
   var productIndex = null;        // A-511: Firestore 승인 제품 목록 캐시
@@ -141,6 +148,15 @@
         A-285 에서 _redirects 가 이 파일을 막았다면 정확히 이 증상이었다.) */
     function giveUp(why) {
       console.warn('[search] 색인을 못 읽었습니다 — 브랜드 검색만으로 진행합니다:', why);
+      /* A-746(브론즈 65차 B65-3, 2026-11-29): **어느 자료가 죽었는지 기억한다.**
+         A-353 은 「얼어붙지 않게」를 고쳤다(실패 경로가 콜백을 안 불러 검색창이
+         영원히 조용해졌다). 그것은 맞게 고쳐졌다. 그런데 **「실패를 손님에게
+         알려 줄지」는 그때 묻지 않았다** — 색인이 404 든, Firestore 가
+         `permission-denied` 든, 손님이 오프라인이든, 읽는 글자는 「검색 결과가
+         없습니다」 하나였다. 「없다」와 「못 봤다」가 한 문장이었다.
+         같은 저장소가 다른 두 쪽에서는 이 둘을 가른다 — A-157(`trend-report`)과
+         `brands.html:580`. **한국 손님이 가장 먼저 쓰는 화면**만 안 갈랐다. */
+      searchDegraded.push('index');
       if (!searchData) { searchData = []; isLoaded = true; }
       callback();
     }
@@ -205,6 +221,7 @@
       callback();
     }).catch(function(err) {
       console.warn('Failed to load brand index:', err);
+      searchDegraded.push('brands');   // A-746
       brandIndex = [];
       brandIndexLoading = false;
       callback();
@@ -278,6 +295,7 @@
       callback();
     }).catch(function(err) {
       console.warn('Failed to load product index:', err);
+      searchDegraded.push('products');   // A-746
       productIndex = [];
       productIndexLoading = false;
       callback();
@@ -463,9 +481,20 @@
     if (results.length === 0) {
       var q = searchInput ? searchInput.value.trim() : '';
       if (q.length > 0) {
+        /* A-746: 못 본 자료가 있으면 **「없다」고 말하지 않는다.** 없는 것과
+           못 본 것은 손님에게 완전히 다른 뜻이다 — 「없다」를 읽으면 다시
+           찾아보지 않는다. 다시 시도할 길을 주고, 대안 길(소싱 문의)도 준다. */
+        if (searchDegraded.length) {
+          resultsContainer.innerHTML = '<div class="search-no-results" role="alert">' +
+            (lang === 'ko'
+              ? '일부 자료를 불러오지 못해 검색이 불완전합니다. 연결을 확인하고 다시 시도해 주세요.'
+              : 'Search is incomplete — some data could not be loaded. Check your connection and try again.') +
+            '</div>';
+        } else {
         resultsContainer.innerHTML = '<div class="search-no-results">' +
           (lang === 'ko' ? '검색 결과가 없습니다.' : 'No results found.') +
           '</div>';
+        }
       } else {
         resultsContainer.innerHTML = '<div class="search-hint">' +
           (lang === 'ko' ? '브랜드, 제품, 카테고리, 매거진을 검색하세요' : 'Search brands, products, categories, articles') +

@@ -216,9 +216,9 @@
   </picture>
   <div class="page-hero-content">
     <div class="page-hero-inner">
-      <span class="page-hero-tag" data-en="Brand Directory" data-ko="브랜드 디렉토리"></span>
+      <span class="page-hero-tag" data-en="Brand Directory" data-ko="브랜드 디렉토리">Brand Directory</span>
       <h1 data-en="Brands" data-ko="브랜드">Brands</h1>
-      <p data-en="ARCHINODE seamlessly connects European design brands with the Korean market. Founding brands joining now." data-ko="ARCHINODE는 유럽 디자인 브랜드와 한국 시장을 매끄럽게 연결합니다. 첫 입점 브랜드를 모집 중입니다."></p>
+      <p data-en="ARCHINODE seamlessly connects European design brands with the Korean market. Founding brands joining now." data-ko="ARCHINODE는 유럽 디자인 브랜드와 한국 시장을 매끄럽게 연결합니다. 첫 입점 브랜드를 모집 중입니다.">ARCHINODE seamlessly connects European design brands with the Korean market. Founding brands joining now.</p>
     </div>
   </div>
 </section>
@@ -251,7 +251,7 @@
 <section class="coverage-section band-grey">
   <div class="container">
     <h2 data-en="What ARCHINODE Covers" data-ko="ARCHINODE 운영 범위">What ARCHINODE Covers</h2>
-    <p class="coverage-sub" data-en="Ten categories spanning the full spectrum of architecture &amp; interior design." data-ko="건축과 인테리어 전 영역을 아우르는 10개 카테고리"></p>
+    <p class="coverage-sub" data-en="Ten categories spanning the full spectrum of architecture &amp; interior design." data-ko="건축과 인테리어 전 영역을 아우르는 10개 카테고리">Ten categories spanning the full spectrum of architecture &amp; interior design.</p>
     <div class="coverage-grid">
       <a href="categories/furniture.html" class="coverage-card">
         <i class="fas fa-couch"></i>
@@ -462,10 +462,30 @@ async function loadRegisteredBrands() {
     const grid = document.getElementById('registeredBrandsGrid');
     const countEl = document.getElementById('regBrandCount');
 
+    /* ★ A-746(브론즈 65차 B65-2, 2026-11-29): **시간 제한이 0곳이었다.**
+       `archinodeWithTimeout` 도 `loading-watchdog.js` 도 이 쪽에 없었다. 그래서
+       조회가 **거부되지 않고 안 끝나면**(사내 방화벽·광고 차단기가
+       `firestore.googleapis.com` 을 막는 흔한 경우) `:245` 의 「로딩 중...」
+       바람개비가 **영원히 돈다.** 한국 설계자가 「브랜드」 메뉴를 눌렀을 때
+       보게 되는 자리다.
+       감시견을 실어도 못 잡는다 — `loading-watchdog.js:26` 이 찾는 id 는
+       `loadingScreen`·`loadingState`·`profileLoading` 셋뿐이고, 이 쪽의
+       바람개비는 `#registeredBrandsGrid` **안에** 있다.
+       `category-products.js` 는 A-609 로 같은 결함을 이미 고쳤다
+       (`cpWithTimeout(..., 12000)` 세 자리) — **그 처방이 이 쪽에 안 왔다.**
+       12초는 그 쪽과 같은 값으로 맞췄다(각자 다른 값을 쓰면 언젠가 갈라진다). */
+    function regWithTimeout(promise, ms) {
+        return Promise.race([
+            promise,
+            new Promise(function (_, reject) {
+                setTimeout(function () { reject(new Error('reg-timeout')); }, ms);
+            })
+        ]);
+    }
     try {
-        const snapshot = await db.collection('brands')
+        const snapshot = await regWithTimeout(db.collection('brands')
             .where('status', '==', 'approved')
-            .get();
+            .get(), 12000);
 
         if (snapshot.empty) {
             grid.innerHTML = `

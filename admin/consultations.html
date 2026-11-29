@@ -404,6 +404,17 @@ function renderCards() {
     // 메모는 한 번 적으면 지워지지 않으므로 「미팅 완료」로 옮긴 뒤에도 계속 붙어 있어, 담당자가
     // 아직 사전진단 중인 건으로 착각했다. 단계는 이미 탭이 말해 주니, 딱지는 제 뜻대로 이름을 바꾼다
     // (옆의 budget 딱지와 같은 줄에 있는 '이 건의 속성' 표시다).
+    /* A-746(브론즈 65차 B65-7, 2026-11-29): **`notifyPending` 을 적기만 하고
+       아무 화면도 보여 주지 않았다.** `request-consultation.html:712` 가 묶음
+       쓰기 실패 때 이 깃발을 박는데(A-490), 읽는 어드민 코드가 **0곳**이었다.
+       `leads` 는 A-618 로 목록 배지를, A-624 로 대시보드 메일 건강을 받았는데
+       **형제 둘(BIM·자문)에는 안 왔다.** `dash_loadMailHealth()` 도 못 잡는다 —
+       그것은 `mail` 컬렉션을 읽는데, 이 경우는 **메일 문서가 애초에 안 만들어진**
+       경우다. 손님은 「2영업일 이내 회신」을 읽고 기다리는데 어드민은 신청이
+       들어온 줄도 모른다. 가장 눈에 먼저 드는 자리에 둔다. */
+    var notifyFlag = d.notifyPending
+      ? '<span class="flag" style="background:#8a2b2b;color:#fff;" title="이 신청은 어드민 알림 메일이 들어가지 않았습니다 / Admin notification was NOT queued">알림 실패</span>'
+      : '';
     var triagedFlag = d.triageNote ? '<span class="flag flag-triaged" title="사전진단 메모가 있습니다 / This request has a triage note" data-en="Triage note" data-ko="사전 진단 메모">Triage note</span>' : '';
     var preview = escapeHtml((d.description || '').substring(0, 220));
     grid += '<div class="card" onclick="openModal(\'' + d.id + '\')">'
@@ -411,7 +422,7 @@ function renderCards() {
       + '<div class="card-company">' + escapeHtml(d.companyName || '—') + '</div>'
       + '<div class="card-contact">' + escapeHtml(d.contactName || '—') + ' · ' + escapeHtml(d.country || '—') + '</div>'
       + '<div class="card-preview">' + preview + '</div>'
-      + '<div class="card-meta"><span>' + formatDate(d.createdAt) + '</span><div style="display:flex;gap:6px;">' + triagedFlag + budgetFlag + '</div></div>'
+      + '<div class="card-meta"><span>' + formatDate(d.createdAt) + '</span><div style="display:flex;gap:6px;">' + notifyFlag + triagedFlag + budgetFlag + '</div></div>'
       + '</div>';
   });
   grid += '</div>';

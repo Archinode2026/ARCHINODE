@@ -438,9 +438,19 @@ function rfqSay(el, en, ko) {
         } catch (e) {}
     }
 }
+/* ★ A-746(브론즈 65차 B65-12, 2026-11-29): **재진입 깃발이 없었다.**
+   `btn.disabled = true` 는 **단추 누름만** 막고, 텍스트 칸에서 Enter 로 들어오는
+   제출은 막지 못한다. 실제 잠금은 `form-throttle.js` 의 **5초 벽시계** 하나였다.
+   그런데 첫 제출은 캡차 15초 + 쓰기 15초로 **최대 30초**까지 걸린다 — 느린 회선에서
+   t=6초에 Enter 를 또 누르면 **두 번 담길 수 있었다.**
+   어드민은 이 교훈을 이미 받았다(A-740 ③: `consSaving` 깃발 + 단추 일괄 비활성화 +
+   양쪽 해제). **공개 폼에는 안 왔다.** 기준을 「5초 지났는지」에서 「끝났는지」로 바꾼다. */
+var srcBusy = false;
 async function submitSourcing(e) {
   e.preventDefault();
   if (document.getElementById('src_hp').value.trim() !== '') return false;
+  if (srcBusy) return false;          // A-746
+  srcBusy = true;
 
   const btn = document.getElementById('srcSubmitBtn');
   const errorMsg = document.getElementById('srcErrorMsg');
@@ -494,6 +504,7 @@ async function submitSourcing(e) {
     errorMsg.style.display = 'block';
     btn.disabled = false;
     srcBtnBusy(false);
+    srcBusy = false;   // A-746: 단추를 풀 때 깃발도 내린다 — 안 내리면 폼이 영구히 잠긴다
     archiMarkInvalid(agreed, errorMsg);
     agreed.focus();
     return false;
@@ -570,6 +581,7 @@ async function submitSourcing(e) {
   }
   btn.disabled = false;
   srcBtnBusy(false);
+  srcBusy = false;   // A-746
   return false;
 }
 </script>

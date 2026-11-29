@@ -254,7 +254,23 @@ function render() {
       + '<td>' + escapeHtml(d.productName || '-') + '<br><small style="color:#6b6459;">' + escapeHtml(d.brandName || '-') + '</small></td>'
       + '<td>' + escapeHtml(fileLabel) + '</td>'
       + '<td>' + escapeHtml(d.projectName || '-') + '<br><small style="color:#6b6459;">' + escapeHtml(d.projectType || '-') + '</small></td>'
-      + '<td>' + admStatusBadge(d.status || 'pending') + '</td>'
+      /* A-746(브론즈 65차 B65-7, 2026-11-29): **`notifyPending` 을 적기만 하고
+         아무 화면도 보여 주지 않았다.** 공개 폼이 묶음 쓰기로 담을 때 알림 메일
+         문서가 거부되면 `notifyPending: true` 를 박는데(A-490), 그 깃발을 읽는
+         어드민 코드가 이 쪽에 **0곳**이었다. `leads` 는 A-618 로 목록 배지를,
+         A-624 로 대시보드 메일 건강을 받았는데 **형제 둘(BIM·자문)에는 안 왔다.**
+         `dash_loadMailHealth()` 도 못 잡는다 — 그것은 `mail` 컬렉션을 읽는데,
+         이 경우는 **메일 문서가 애초에 안 만들어진** 경우다.
+         ★ BIM 은 특히 아프다: 어드민이 승인해 줘야 손님이 파일을 받는데,
+           알림이 안 들어갔으면 아무도 모르고 손님은 「접수되었습니다」를 읽고
+           기다린다 — A-618 이 적은 그 상태 그대로다. */
+      + '<td>' + admStatusBadge(d.status || 'pending')
+        + (d.notifyPending
+            ? ' <span class="adm-badge" style="background:#8a2b2b;color:#fff;" title="'
+                + escapeAttr('이 요청은 어드민 알림 메일이 들어가지 않았습니다.')
+                + '">알림 실패</span>'
+            : '')
+        + '</td>'
       + '<td>' + formatDate(d.createdAt) + '</td>'
       + '<td style="text-align:right;">'
       + '<button class="act-btn act-view" ' + admActAttr('view') + ' data-action="view" data-id="' + escapeAttr(d.id) + '">' + admActText('view') + '</button>'

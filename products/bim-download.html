@@ -274,7 +274,27 @@ async function bdLoad() {
                 return;
             }
 
-            const fileLabel = { catalog: 'PDF Catalog', bim: 'BIM File', model3d: '3D Model' }[d.fileType] || (d.fileType || 'File');
+            /* A-746(브론즈 65차 B65-8, 2026-11-29): **값만 영문이었다.**
+               이 쪽은 `<html lang="ko">` 이고 `data-ko` 가 58개 — 공들여 두 언어로
+               만든 쪽인데, 이름표는 「파일」이고 **값은 「BIM File」**이었다.
+               한국어 이름을 지어낼 필요도 없었다: `products/view.html:898-900` 이
+               같은 셋을 「PDF 카탈로그」·「BIM 파일」·「3D 모델」로 이미 쓴다.
+               ★ 이 쪽은 BIM·샘플 길의 **마지막 걸음**이고, 손님이 승인 메일
+                 링크로 들어오는 자리다.
+               ★ 두 검사기가 모두 이 자리를 못 본다 — `check-lang-leak.py` 는
+                 「보이는 글 중 **한글이 든 것**」만 보고(영문만 박힌 자리는 규칙에
+                 애초에 안 걸린다), `check-bilingual-messages.py` 는 `textContent`
+                 대입 리터럴만 본다(이건 `innerHTML` 템플릿 보간값이다).
+               A-728 의 규약대로 **현재 언어 글자 + 속성 짝**을 같이 찍는다. */
+            const FILE_LABELS = {
+                catalog: { en: 'PDF Catalog', ko: 'PDF 카탈로그' },
+                bim:     { en: 'BIM File',    ko: 'BIM 파일' },
+                model3d: { en: '3D Model',    ko: '3D 모델' }
+            };
+            const fl = FILE_LABELS[d.fileType] || { en: (d.fileType || 'File'), ko: (d.fileType || '파일') };
+            const dlKo = (document.documentElement.lang === 'ko');
+            const fileLabel = '<span data-en="' + escapeAttr(fl.en) + '" data-ko="' + escapeAttr(fl.ko) + '">'
+                            + escapeHtml(dlKo ? fl.ko : fl.en) + '</span>';
 
             bdContent.innerHTML =
                 '<div class="bd-card">'
@@ -283,7 +303,7 @@ async function bdLoad() {
                 + '<p class="bd-sub" data-en="Verified access to the requested technical data." data-ko="요청하신 기술 자료에 대한 승인된 접근입니다.">Verified access to the requested technical data.</p>'
                 + '<div class="bd-meta">'
                 + '<div><strong data-en="Product" data-ko="제품">Product</strong>: ' + escapeHtml(d.productName || '-') + ' (' + escapeHtml(d.brandName || '-') + ')</div>'
-                + '<div><strong data-en="File" data-ko="파일">File</strong>: ' + escapeHtml(fileLabel) + '</div>'
+                + '<div><strong data-en="File" data-ko="파일">File</strong>: ' + fileLabel + '</div>'   // A-746: 이미 escape 된 span
                 + '<div><strong data-en="Project" data-ko="프로젝트">Project</strong>: ' + escapeHtml(d.projectName || '-') + '</div>'
                 + '<div><strong data-en="Link valid until" data-ko="링크 유효기간">Link valid until</strong>: ' + bdFormatDate(d.expiresAt) + '</div>'
                 + '</div>'

@@ -1159,10 +1159,18 @@ function closeRfqModal() {
     document.getElementById('rfqOverlay').classList.remove('active');
 }
 
+var rfqBusy = false;   // A-746
 async function submitRfq(e) {
     e.preventDefault();
     // 허니팟: 봇이 채우는 숨김 필드
     if (document.getElementById('rfq_hp').value.trim() !== '') return false;
+    /* A-746(브론즈 65차 B65-12, 2026-11-29): **재진입 깃발이 없었다.**
+       `btn.disabled = true` 는 단추 누름만 막고 텍스트 칸의 Enter 제출은 못 막는다.
+       실제 잠금은 `form-throttle.js` 의 **5초 벽시계**였는데, 첫 제출은 캡차 15초 +
+       쓰기 15초로 **최대 30초**까지 걸린다 — t=6초에 Enter 를 또 누르면 두 번 담겼다.
+       어드민은 A-740 ③ 으로 이미 받은 처방이다. 기준을 「5초」에서 「끝났는지」로. */
+    if (rfqBusy) return false;
+    rfqBusy = true;
 
     const btn = document.getElementById('rfqSubmitBtn');
     const errorMsg = document.getElementById('rfqErrorMsg');
@@ -1186,6 +1194,7 @@ async function submitRfq(e) {
             : '개인정보 수집·이용에 동의해 주세요.';
         errorMsg.style.display = 'block';
         btn.disabled = false;
+        rfqBusy = false;   // A-746: 단추를 풀 때 깃발도 내린다 — 안 내리면 폼이 영구히 잠긴다
         archiMarkInvalid(agreedPrivacy, errorMsg);
         agreedPrivacy.focus();
         return false;
@@ -1242,6 +1251,7 @@ async function submitRfq(e) {
         errorMsg.style.display = 'block';
     }
     btn.disabled = false;
+    rfqBusy = false;   // A-746
     return false;
 }
 

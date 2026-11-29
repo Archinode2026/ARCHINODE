@@ -827,10 +827,38 @@ function renderBrand(brand, products, articles) {
     }
 
     // Products HTML
+    /* A-746(브론즈 65차 B65-4, 2026-11-29): 제품이 0개면 `productsHtml` 이 빈
+       문자열로 남아 **제품 절이 통째로 사라졌다** — 「준비 중」도, 「소싱 문의로
+       알려 주세요」도 없었다. 그런데 바로 위 정보 띠는 `products.length + '개'`
+       라고 **수를 말한다**(`:973-974`). 「제품 0개」를 읽고 내려오면 아무것도 없다.
+       같은 자료를 그리는 `category-products.js` 는 A-510 으로 이 자리를 공들여
+       고쳤고 `brands.html` 도 빈 상태를 갖췄다 — **브랜드 상세만 빠졌다.**
+       막다른 길은 아니었다(히어로의 「문의하기」가 늘 있다). 문제는 **빈 자리가
+       그 길을 가리키지 않는다**는 것이었다. A-510 의 문구 구조를 그대로 따른다. */
     let productsHtml = '';
+    if (products.length === 0) {
+        productsHtml = `
+        <section class="bp-products-section">
+            <div class="bp-section-header fade-in">
+                <h2 class="bp-section-title" data-en="Products" data-ko="제품">Products</h2>
+            </div>
+            <div style="text-align:center;padding:48px 24px;border:1px solid var(--gray-200);background:var(--gray-50);border-radius:12px;">
+                <i class="fas fa-box-open" style="font-size:2rem;color:var(--ink-soft);margin-bottom:14px;"></i>
+                <p data-en="This brand has not listed products yet. Tell us what you are looking for and we will ask them directly." data-ko="이 브랜드는 아직 제품을 등록하지 않았습니다. 찾으시는 자재를 알려 주시면 저희가 직접 확인해 드립니다.">This brand has not listed products yet.</p>
+                <div style="margin-top:18px;display:flex;gap:12px;justify-content:center;flex-wrap:wrap;">
+                    <a href="../sourcing-inquiry.html" class="pill-btn" data-en="Send a sourcing inquiry" data-ko="소싱 문의 남기기">Send a sourcing inquiry</a>
+                    <a href="../brands.html" style="font-size:0.9rem;color:var(--ink-soft);text-decoration:underline;align-self:center;" data-en="Browse other brands" data-ko="다른 브랜드 둘러보기">Browse other brands</a>
+                </div>
+            </div>
+        </section>`;
+    }
     if (products.length > 0) {
         const productCards = products.map(p => {
-            const pName = escapeHtml(p.name || 'Untitled Product');
+            /* A-746(B65-9): 되돌림 글자가 **영문 전용**이었다 — 한국어 화면에
+               「Untitled Product」가 떴다. `innerHTML` 보간값이라 두 검사기
+               어느 쪽에도 안 걸린다(한글이 없어서 `check-lang-leak` 밖,
+               `textContent` 대입이 아니라 `check-bilingual-messages` 밖). */
+            const pName = escapeHtml(p.name || '');
             const pMaterials = escapeHtml(p.materials || '');
             const pDimensions = escapeHtml(p.dimensions || '');
             const pImageUrl = escapeHtml(p.imageUrl || '');
@@ -842,7 +870,7 @@ function renderBrand(brand, products, articles) {
                 </div>
                 <div class="product-card-content">
                     <span class="product-card-brand">${brandName}</span>
-                    <h3 class="product-card-name">${pName}</h3>
+                    <h3 class="product-card-name"${pName ? '' : ' data-en="Untitled product" data-ko="제품명 없음"'}>${pName || (bvKo() ? '제품명 없음' : 'Untitled product')}</h3>
                     ${pMaterials ? `<p class="product-card-specs"><strong data-en="Materials:" data-ko="소재:">Materials:</strong> ${pMaterials}</p>` : ''}
                     ${pDimensions ? `<p class="product-card-specs"><strong data-en="Dimensions:" data-ko="치수:">Dimensions:</strong> ${pDimensions}</p>` : ''}
                 </div>
@@ -867,7 +895,7 @@ function renderBrand(brand, products, articles) {
             const aSide = (typeof window.artSide === 'function') ? window.artSide(a) : a;
             const aViewLang = (typeof window.artViewLang === 'function') ? window.artViewLang()
                             : (document.documentElement.lang === 'ko' ? 'ko' : 'en');
-            const aTitle = escapeHtml(aSide.title || 'Untitled');
+            const aTitle = escapeHtml(aSide.title || '');   // A-746(B65-9)
             const aExcerpt = escapeHtml((aSide.excerpt || '').substring(0, 140));
             const aImg = escapeHtml(a.coverImage || '../assets/photos/photo-1618221195710-dd6b41faaea6-600.jpg');
             /* A-731: 태그 두 말은 articles-lang.js 한 곳에서 (브론즈 61차 ④ⓐ) */
@@ -882,7 +910,7 @@ function renderBrand(brand, products, articles) {
             <a href="../magazine/view.html?id=${escapeHtml(a.id)}" class="article-card fade-in">
                 <div class="article-card-img"><img loading="lazy" src="${aImg}" alt="">${aTag}</div>
                 <div class="article-card-body">
-                    <h3>${aTitle}</h3>
+                    <h3${aTitle ? '' : ' data-en="Untitled" data-ko="제목 없음"'}>${aTitle || (bvKo() ? '제목 없음' : 'Untitled')}</h3>
                     <p>${aExcerpt}</p>
                     <div class="article-card-date">${aDate}</div>
                 </div>
@@ -963,7 +991,7 @@ function renderBrand(brand, products, articles) {
             </div>
             <div class="bp-info-item">
                 <span class="bp-info-label" data-en="Country" data-ko="국가">Country</span>
-                <span class="bp-info-value">${country || 'N/A'}</span>
+                <span class="bp-info-value"${country ? '' : ' data-en="Not provided" data-ko="미입력"'}>${country || (bvKo() ? '미입력' : 'Not provided')}</span>   <!-- A-746(B65-9): 「N/A」 였다 -->
             </div>
             <div class="bp-info-item">
                 <span class="bp-info-label" data-en="Category" data-ko="카테고리">Category</span>
@@ -1043,6 +1071,12 @@ function renderBrand(brand, products, articles) {
    영원히 남아** 있었다(본문은 「찾을 수 없습니다」인데 위에는 로딩 문구). 같이 고친다. */
 function errAttr(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;'); }
 function errPick(en, ko) { return document.documentElement.lang !== 'en' ? ko : en; }
+/* A-746(B65-9): 되돌림 글자가 **영문 전용**이었다 — 한국어 화면에 「Untitled Product」·
+   「Untitled」·「N/A」가 떴다. `innerHTML` 보간값이라 두 검사기 어느 쪽에도 안 걸린다
+   (한글이 없어서 `check-lang-leak` 밖, `textContent` 대입이 아니라
+    `check-bilingual-messages` 밖). A-728 의 규약대로 **현재 언어 글자 + 속성 짝**을
+   같이 찍어 `lang.js` 가 전환도 할 수 있게 한다. */
+function bvKo() { return document.documentElement.lang === 'ko'; }
 function showError(titleEn, titleKo, msgEn, msgKo) {
     /* 빵부스러기도 함께 바꾼다 — 안 그러면 본문은 「없습니다」인데 위는 「불러오는 중...」이다. */
     var bcErr = document.getElementById('breadcrumbName');
