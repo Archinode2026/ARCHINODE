@@ -585,6 +585,49 @@ async function loadBrand() {
             .get();
 
         if (snapshot.empty) {
+            /* ★ A-744(브론즈 64차 B64-8, 2026-11-29): 전에는 바로 「존재하지 않습니다」였다.
+               그런데 위 질의는 `status == 'approved'` 로 걸러 오므로, **승인을 기다리는
+               브랜드가 자기 주소를 열면 자기 쪽이 「존재하지 않는다」고 들었다.**
+               아래 `brand.status !== 'approved'` 분기(「검토 중입니다」)는 질의가 이미
+               걸러 오기 때문에 **영영 참이 되지 않는 죽은 길**이었다 — 쓰려고 지어 둔
+               친절한 안내 네 줄(두 언어)이 도달 불가였다.
+
+               ★ 질의에서 `status` 를 빼는 길은 **안 된다**: 규칙이
+                 `status=='approved' || isOwner || isAdmin` 이므로, 익명 방문자의
+                 `slug` 단독 질의는 「모든 결과가 읽힌다」를 보장할 수 없어
+                 **질의 자체가 거부**된다(빈 결과가 아니라 권한 오류).
+               그래서 **로그인한 사람의 자기 문서만** 한 번 더 본다. 규칙이
+               `isOwner` 로 허용하는 읽기이고, 남의 문서는 건드리지 않는다. */
+            var selfBrand = null;
+            try {
+                var vu = firebase.auth().currentUser;
+                if (vu && vu.uid) {
+                    var selfDoc = await db.collection('brands').doc(vu.uid).get();
+                    if (selfDoc.exists) {
+                        var sd = selfDoc.data() || {};
+                        if (String(sd.slug || '') === String(brandSlug)) selfBrand = sd;
+                    }
+                }
+            } catch (e) { console.warn('[brand] 본인 문서 확인 실패', e); }
+
+            if (selfBrand) {
+                var st = String(selfBrand.status || '');
+                if (st === 'suspended') {
+                    showError('Your listing is suspended', '귀사의 전시가 일시 중지되었습니다',
+                        'Your brand page is not public right now. Sign in to the Brand Portal to see the reason.',
+                        '현재 브랜드 페이지가 공개되지 않습니다. 브랜드 포털에 로그인하시면 사유를 확인하실 수 있습니다.');
+                } else if (st === 'rejected') {
+                    showError('Your application was not approved', '입점 신청이 승인되지 않았습니다',
+                        'Your brand page is not public. Sign in to the Brand Portal to see the reason, or write to office@archinode.org.',
+                        '브랜드 페이지가 공개되지 않습니다. 브랜드 포털에서 사유를 확인하시거나 office@archinode.org 로 문의해 주세요.');
+                } else {
+                    showError('This brand is still under review', '아직 검토 중인 브랜드입니다',
+                        'The ARCHINODE team is reviewing this brand. The page goes live once it is approved.',
+                        '이 브랜드는 현재 ARCHINODE 팀의 검토를 기다리고 있습니다. 승인되면 이 페이지가 공개됩니다.');
+                }
+                return;
+            }
+
             showError('Brand not found', '브랜드를 찾을 수 없습니다', 'That brand page does not exist.', '요청하신 브랜드 페이지가 존재하지 않습니다.');
             return;
         }
@@ -595,11 +638,12 @@ async function loadBrand() {
         currentBrandDocId = brandId;
         currentBrandName = brand.brandName || '';
 
-        // 승인되지 않은 브랜드 체크
-        if (brand.status !== 'approved') {
-            showError('This brand is still under review', '아직 검토 중인 브랜드입니다', 'The ARCHINODE team is reviewing this brand. The page goes live once it is approved.', '이 브랜드는 현재 ARCHINODE 팀의 검토를 기다리고 있습니다. 승인 후 페이지가 공개됩니다.');
-            return;
-        }
+        /* A-744: 여기 있던 `if (brand.status !== 'approved')` 분기를 지웠다 —
+           위 질의가 이미 `status == 'approved'` 로 걸러 오므로 **영영 참이 되지
+           않았다.** 그 안내는 위 `snapshot.empty` 쪽으로 옮겼고, 거기서는 실제로
+           보인다(로그인한 본인에게). 죽은 분기를 남겨 두면 다음 사람이 「검토 중
+           안내는 이미 있다」고 읽는다 — 있었지만 아무도 못 봤다. */
+
 
         // 페이지 타이틀 업데이트 (A-093: og:title/og:description/meta description도 함께 갱신 — 카카오톡/슬랙 등 메신저 미리보기용)
         var brandOgDesc = (brand.tagline || brand.description || 'ARCHINODE에 입점한 브랜드').toString().substring(0, 160);

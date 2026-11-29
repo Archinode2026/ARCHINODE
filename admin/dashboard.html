@@ -990,6 +990,16 @@ async function viewBrand(docId) {
        않는다 — 승리님 결정: 표시만 하고 연락은 사람이 한다. 결제 시스템이 없는데
        화면이 먼저 막으면 멀쩡한 브랜드가 잠긴다. */
     let statusHistoryHtml = '';
+    /* A-744(브론즈 64차 B64-9, 2026-11-29): **상태를 보지 않고 늘 그렸다.**
+       포털 쪽은 `brandData.status === 'approved'` 일 때만 띄우고, 그 주석이
+       「정지·거절된 브랜드에게는 무료 기간이 지금 할 얘기가 아니다」라고 적고 있다
+       (`brand-portal/dashboard.html:1184`). **같은 판단이 한쪽에만 갔다** —
+       A-730 ②ⓐ 와 같은 모양이다. 승인→거절된 브랜드의 어드민 상세에
+       「Free until 2027-02-26 (90 days left)」이 떴다. 그 브랜드는 지금
+       전시되지 않는데 무료 기간이 흐르는 것처럼 보인다.
+       ★ `pending` 도 뺀다 — `fpLabel` 의 `none`(「승인 시 시작」)은 맞는 말이지만
+         아직 아무 일도 없는 줄이라 상세를 길게만 만든다. 승인되면 바로 보인다. */
+    if (b.status === 'approved') {
     try {
         const fpSt = fpStatus(b.approvedAt, new Date());
         const fpL  = fpLabelFor(b.status, b.approvedAt, new Date());
@@ -1002,6 +1012,7 @@ async function viewBrand(docId) {
         statusHistoryHtml += `<div class="detail-row"><div class="detail-label">${tSpan('Free period', '무료 기간')}</div>` +
             `<div class="detail-value" style="color:${fpColor}">${tSpan(fpL.en, fpL.ko)}</div></div>`;
     } catch (e) { console.warn('[viewBrand] 무료 기간 계산 실패', e); }
+    }   // A-744: if (b.status === 'approved')
     if (b.statusReason) {
         statusHistoryHtml += `<div class="detail-row"><div class="detail-label" data-en="Last Reason" data-ko="최근 사유">Last Reason</div><div class="detail-value" style="white-space:pre-wrap;">${escapeHtml(b.statusReason)}</div></div>`;
     }

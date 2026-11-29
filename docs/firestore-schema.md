@@ -344,15 +344,32 @@ articles: status ASC, createdAt DESC
 **쓰는 곳:** `admin/js/view-settings.js`(운영 > 설정) — 「기본값 채우기」(문서 없을 때만, for-brands.html 752·757·501줄 문구) → 「저장」 `set(…, {merge:true})` + `logAdmin('settings.save')`.
 **읽는 곳:** `view-settings.js` · `view-dashboard.js`(adminNotice 상단 박스). **공개 페이지는 아직 읽지 않는다**(규정집 안건 1 결정 + 복귀 후 별도 단계).
 
+> ### ⛔ 아래 `listing` 블록은 **2026-11-05 당시의 모습**입니다 — 지금과 다릅니다
+>
+> A-744(2026-11-29)에 표시. **네 군데가 틀립니다:**
+>
+> | 아래 적힌 것 | 지금 |
+> |---|---|
+> | `'Free until Dec 2026, then EUR 10 / month'` | **「처음 3개월 무료, 이후 월 EUR 10 또는 연 EUR 100」** — A-281 이 「옛 정책에 멈춰 있었다」고 고쳤습니다. **연 EUR 100 이 빠져 있습니다** |
+> | `freeUntil: '2026-12-31'` | **그 칸은 없습니다.** A-726 이 기본값과 입력칸을 **둘 다 없앴습니다** — 무료 기간이 전역 날짜가 아니라 **브랜드별 승인일 + 3개월**이 됐습니다 |
+> | `pendingIssue: '안건 1'` | 그 안건은 **결정됐습니다**(A-726·A-261). 규정집 2부도 같은 이유로 낡았습니다 |
+> | 「752줄」·「757줄」·「501줄」 | **엉뚱한 자리를 가리킵니다.** A-281 이 바로 이 세 숫자를 「편집으로 밀렸다」고 적고 `view-settings.js` 쪽은 **닻 문구**로 고쳤는데, 이 문서는 안 고쳤습니다. 지금 `for-brands.html:752` 는 요금 칸이 아닙니다 |
+>
+> **정본은 `admin/js/view-settings.js:24-25`** 입니다(그 파일이 스스로 「정책 숫자를 여기서 새로 정하지 않는다」고 적고, `for-brands.html:862` 칸을 베낍니다).
+>
+> ★ **`docs/` 는 모든 검사기의 `SKIP_DIRS` 입니다.** A-727 의 「기한이 열쇠 이름인 설정값(`freeUntil`·`deadline`·`expiresAt`)에 운다」 검사가 **아래 `freeUntil: '2026-12-31'` 을 보지 못합니다.** 이 폴더의 설정값은 전부 「누군가 그때 그러려고 했던 것」일 수 있습니다(A-738 이 같은 함정을 적어 뒀습니다). 인프라·정책 사실이 필요하면 실제 코드나 검수대장의 **실측** 기록을 보십시오.
+>
+> 지우지 않는 까닭: 지우면 **왜 설정 화면에 「안건 1 결정 대기」 표시가 있었는지**가 사라집니다.
+
 ```javascript
 {
-  listing: {
-    freeUntilText_en: 'Free until Dec 2026, then EUR 10 / month',   // for-brands.html 752줄 그대로
-    freeUntilText_ko: '2026년 12월까지 무료, 이후 월 EUR 10',
-    founderText_en:   'Same EUR 10 / month, no upsell',              // 757줄 그대로
+  listing: {   // ⛔ 2026-11-05 모습 — 위 표 참조
+    freeUntilText_en: 'Free until Dec 2026, then EUR 10 / month',   // ⛔ 옛 정책 (A-281)
+    freeUntilText_ko: '2026년 12월까지 무료, 이후 월 EUR 10',        // ⛔ 옛 정책 (A-281)
+    founderText_en:   'Same EUR 10 / month, no upsell',
     founderText_ko:   '동일 월 EUR 10, 추가 요금 없음',
-    freeUntil:        '2026-12-31',                                   // 501줄 "Free through December 2026" 에서 유추 — 규정집 안건 1 ④
-    pendingIssue:     '안건 1'                                        // 비어 있지 않으면 설정 화면이 각 칸 옆에 빨간 「안건 1 결정 대기」 표시. 결정 뒤 비운다
+    freeUntil:        '2026-12-31',                                  // ⛔ **없어진 칸** (A-726)
+    pendingIssue:     '안건 1'                                       // ⛔ **결정됨** (A-726·A-261)
   },
   site: { operator: '비비들리바이브', ceo: '박승리', bizNo: '640-03-02879', email: 'office@archinode.org',
           euDirector: 'Silvia Vandone', euEmail: 'office@archinode.org', domain: 'archinodekr.com' },
