@@ -439,6 +439,66 @@ function lead_dueHtml(it) {
         + escapeAttr(title) + '" ' + tAttr(d.en, d.ko) + '>' + escapeHtml(t(d.en, d.ko)) + '</small>';
 }
 
+/* ── 손님 답변 메일 (A-749) ─────────────────────────────────────────
+   `admin/consultations.html` 의 `cons_sendAnswerMail`(A-735)·
+   `admin/js/view-inquiries.js` 의 `inq_sendAnswerMail` 과 **같은 패턴**:
+     · 평문 · `to` + `message.subject/text` 세 키만(A-569 가 규칙에서 못 박았다)
+     · 제목은 190자에서 자른다(`subject.size() < 200`)
+     · 실패하면 **토스트로 알린다**(A-577: 여기만 조용하면 어드민은 손님이 받은 줄 안다)
+     · `replyTo` 는 담을 수 없으므로 본문에 `office@archinode.org` 를 적는다(A-737)
+   ★ 성공 토스트를 **먼저** 띄우고 메일을 나중에 부른다 — 거꾸로 놓으면 경고가
+     초록 토스트에 덮인다(A-740 ② 에서 자문 화면이 그랬다). */
+var LEAD_REPLY_SUBJECT_MAX = 190;
+function lead_replySubject(it) {
+    var s = '[ARCHINODE] Re: your sourcing inquiry';
+    var c = String((it && (it.company || it.productName)) || '').replace(/\s+/g, ' ').trim();
+    if (c) s += ' — ' + c;
+    return s.length > LEAD_REPLY_SUBJECT_MAX ? s.slice(0, LEAD_REPLY_SUBJECT_MAX - 1) + '…' : s;
+}
+function lead_sendReply(it, to) {
+    var ta = document.getElementById('ldReply');
+    var body = ta ? String(ta.value || '').trim() : '';
+    if (!body) { showToast(t('Write the reply first.', '답변 내용을 먼저 적어 주세요.'), 'warn'); return; }
+    var btn = document.getElementById('ldReplyBtn');
+    if (lead_state.replying) return;                 // A-747 과 같은 재진입 깃발
+    lead_state.replying = true;
+    if (btn) btn.disabled = true;
+    function unlock() { lead_state.replying = false; if (btn) btn.disabled = false; }
+
+    var lines = ['Dear ' + String((it && it.name) || 'there') + ',', ''];
+    lines.push('Thank you for your sourcing inquiry. Here is what we found:');
+    lines.push('');
+    lines.push(body);
+    lines.push('', 'If you have further questions, write to office@archinode.org.', '',
+               'Best regards,', 'ARCHINODE Team', 'https://archinodekr.com');
+
+    /* 보낸 사실을 **리드에도 남긴다** — 안 남기면 어드민이 같은 답을 두 번 보낸다.
+       `repliedAt` 은 어드민만 쓸 수 있는 칸이다(공개 create 의 `hasOnly` 밖). */
+    var ref = db.collection('leads').doc(it.id);
+    var batch = db.batch();
+    batch.set(db.collection('mail').doc(), {
+        createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+        to: to,
+        message: { subject: lead_replySubject(it), text: lines.join('\n') }
+    });
+    batch.update(ref, {
+        status: 'contacted',
+        repliedAt: firebase.firestore.FieldValue.serverTimestamp(),
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+    });
+    batch.commit().then(function () {
+        unlock();
+        it.status = 'contacted'; it.repliedAt = new Date(); it.updatedAt = new Date();
+        showToast(t('Reply sent to the customer', '손님에게 답변을 보냈습니다'), 'success');
+        closeModal();
+        leads_draw();
+    }).catch(function (err) {
+        console.error('[lead] 답변 메일 실패', err);
+        unlock();
+        showToast(t('Could not send the reply: ', '답변을 보내지 못했습니다: ') + ((err && err.message) || ''), 'error');
+    });
+}
+
 // ── 행 HTML — 모든 값 escapeHtml/escapeAttr (연락처·본문은 외부 입력) ──
 function leads_rowsHtml(list) {
     var html = '';
@@ -584,6 +644,13 @@ function lead_saveManual() {
    여기서 한 번 읽어 `it._internal` 에 달아 둔다(문서에 저장되는 값이 아니다). */
 async function lead_view(id) {
     var it = lead_findItem(id);
+    /* A-749: 쓸 수 있는 주소인지 **그리기 전에** 판정한다 — 없으면 단추를 아예 만들지
+       않고 까닭을 보인다. 단추를 만들어 두고 누를 때 거절하면 어드민은 답을 적고
+       나서야 보낼 수 없다는 것을 안다(A-740 ②가 배운 「먼저 알린다」). */
+    var leadReplyTo = (function () {
+        var e = String((it && it.email) || '').trim();
+        return (e.length > 5 && e.indexOf('@') > 0) ? e : '';
+    })();
     if (!it) return;
     var internal = {};
     var internalFailed = false;
@@ -690,6 +757,39 @@ async function lead_view(id) {
         +   '<button type="button" class="act-btn act-add" id="ldStatusBtn" ' + tAttr('Save status', '상태 저장') + '>' + escapeHtml(t('Save status', '상태 저장')) + '</button>'
         + '</div>'
         // 어드민 메모
+        /* ★ A-749(2026-11-30): **손님에게 답이 가는 길이 없었다.**
+           `sourcing-inquiry.html:147` 이 「영업일 5일 이내 회신」을 약속하고
+           성공 화면이 「저희 팀이 맞는 브랜드를 비공개로 소개해 드릴게요」라고
+           말하는데, `leads` 의 `email` 로 나가는 메일은 **저장소에 0곳**이었다
+           (브론즈 65차 B65-6 · 메일 쓰기 17자리 전수). 배정 메일은 브랜드에게만 갔다.
+           승리님 결정(2026-11-30): 보낸다.
+           ★ 어드민 메모(`internal/admin`)와 **다른 칸**이다 — 메모는 우리끼리 보는
+             것이고 이건 손님이 받는 글이다. 같은 칸을 쓰면 언젠가 메모가 손님에게 간다. */
+        + '<div class="adm-bar">'
+        +   '<label ' + tAttr('Reply to the customer (goes to their e-mail)', '손님에게 보낼 답변 (이메일로 나갑니다)') + '>'
+        +     escapeHtml(t('Reply to the customer (goes to their e-mail)', '손님에게 보낼 답변 (이메일로 나갑니다)')) + '</label>'
+        +   '<textarea id="ldReply" rows="5" maxlength="4000" placeholder="'
+        +     escapeAttr(t('Korean distribution / alternative brands / lead time / rough unit price',
+                           '한국 유통 여부 · 대안 브랜드 · 리드타임 · 개략 단가')) + '"></textarea>'
+        +   '<small class="adm-log-sub">'
+        +     escapeHtml(t('Promised on the public page: a reply within 5 business days.',
+                           '공개 페이지가 약속한 것: 영업일 5일 이내 회신.')) + '</small>'
+        /* A-749: **담은 것은 읽어야 한다.** `resolutionType` 을 담고 어느 화면도
+           안 읽어서 「메일이 나갔나」를 사후에 못 보던 일이 있었다(브론즈 64차 B64-11).
+           같은 실수를 하지 않는다 — 보낸 사실과 시각을 여기서 보인다. */
+        +   (it.repliedAt
+               ? '<small class="adm-log-sub" style="color:#065f46;">'
+                 + escapeHtml(t('Replied ', '답변 보냄 ') + fmtDate(it.repliedAt))
+                 + escapeHtml(t(' — sending again will deliver a second e-mail.', ' — 다시 보내면 손님에게 두 번째 메일이 갑니다.'))
+                 + '</small>'
+               : '')
+        +   (leadReplyTo
+               ? '<button type="button" class="act-btn act-approve" id="ldReplyBtn" ' + tAttr('Send reply', '답변 보내기') + '>'
+                 + escapeHtml(t('Send reply', '답변 보내기')) + '</button>'
+               : '<small class="adm-err-inline" style="color:#991b1b;">'
+                 + escapeHtml(t('No usable e-mail on this lead — cannot send.', '이 리드에 쓸 수 있는 이메일이 없어 보낼 수 없습니다.'))
+                 + '</small>')
+        + '</div>'
         + '<div class="adm-bar">'
         +   '<label ' + tAttr('Admin note', '어드민 메모') + '>' + escapeHtml(t('Admin note', '어드민 메모')) + '</label>'
         +   '<textarea id="ldAdminNote" rows="2" maxlength="1000"' + (internalFailed ? ' readonly' : '') + '>'
@@ -707,6 +807,9 @@ async function lead_view(id) {
         + '<ul class="adm-hist">' + histHtml + '</ul>'
         + '</div>';
     openModal(html);
+    if (leadReplyTo) {
+        document.getElementById('ldReplyBtn').addEventListener('click', function () { lead_sendReply(it, leadReplyTo); });
+    }
     document.getElementById('ldAssignBtn').addEventListener('click', function () { lead_assignTo(it, lead_val('ldBrand'), function () { lead_view(it.id); }); });
     document.getElementById('ldStatusBtn').addEventListener('click', function () { lead_saveStatus(it); });
     document.getElementById('ldNoteBtn').addEventListener('click', function () { lead_saveNote(it); });

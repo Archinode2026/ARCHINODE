@@ -124,7 +124,19 @@ td a:hover { text-decoration: underline; }
   <div class="page-head">
     <div>
       <h1 data-en="Digital Products Notify Subscribers" data-ko="디지털 상품 알림 구독자">Digital Products Notify Subscribers</h1>
-      <div class="sub">디지털 상품 출시 알림을 신청한 이메일 목록입니다. 첫 상품(M1 Flagship 플레이북) 출시 시 일괄 알림 메일 발송 대상.</div>
+      <!-- A-749(2026-11-30): 이 줄이 「첫 상품(**M1 Flagship 플레이북**) 출시 시 **일괄 알림 메일**
+           발송 대상」이라고 적고 있었다. 둘 다 없는 것이다 —
+           ① 「M1 Flagship 플레이북」은 **만들어진 적 없는 계획 이름**이다 —
+              `archi-diary/handoff-2026-05-20.md:63` 에 「Q2 M1 Flagship 플레이북 ($199)
+              — 즉시 제작 시작」으로 적혀 있고 목차 v0.1 까지 썼지만, `DP_PRODUCTS` 는
+              지금 **빈 배열**이다. 통화도 그 뒤 유로로 바뀌었다(A-498).
+              ★ 브론즈는 「저장소 어디에도 없는 이름」이라고 보고했고 **그건 틀렸다** —
+                일기에 있다. 공개 쪽에만 없다. **검증자의 말도 확인하고 옮긴다.**
+           ② **일괄 발송 코드가 0곳**이다. 이 화면이 하는 일은 목록 읽기·지우기·CSV
+              내려받기뿐이다(브론즈 64차 B64-7, A-741 과 같은 뿌리).
+           없는 기능을 적어 두면 어드민이 「단추가 어디 있지」를 찾다가, 못 찾으면
+           「되는데 내가 못 찾는 것」으로 믿는다. 사실만 적는다. -->
+      <div class="sub">디지털 상품 출시 알림을 신청한 이메일 목록입니다. <strong>일괄 발송 기능은 아직 없습니다</strong> — 첫 상품이 나오면 CSV 로 내려받아 손으로 보내거나, 발송 기능을 먼저 만들어야 합니다.</div>
     </div>
     <div class="head-actions">
       <button class="btn secondary" id="refreshBtn"><i class="fas fa-sync"></i> <span data-en="Refresh" data-ko="새로 고침">Refresh</span></button>
