@@ -78,8 +78,70 @@ var LEAD_COLUMNS = [
     { en: '',               ko: '' }
 ];
 
+/* ── 리드 기한 (A-748) ───────────────────────────────────────────────
+   ★ 약속한 것만 기한으로 센다. 유형마다 공개 쪽 약속이 다르다:
+     · sourcing      → `sourcing-inquiry.html:147` 「**영업일 5일 이내**」 (유일한 확정 기한)
+     · quote · sample-request · brand-inquiry · dealer
+                     → 「접수했고 브랜드에 전달하겠다」뿐 — **기한 약속이 없다**
+   기한 없는 유형에 기한을 붙이면 우리가 하지 않은 약속을 화면이 만들어 낸다.
+   그래서 그쪽은 **경과 일수만** 중립으로 보인다.
+
+   ★ 공휴일은 빼지 않는다(한국 공휴일 표가 없다). 그래서 경과 영업일이
+     **살짝 많게** 세어지고, 기한 초과가 **조금 일찍** 뜬다 — 늦게 뜨는 것보다
+     이 방향이 안전하다. 표에 공휴일을 넣으면 그 표가 썩는 쪽이 새 문제가 된다.
+
+   ★ 아직 우리가 빚진 건만 센다. `contacted`(연락함)·`shipped`·`closed`·`spam` 은
+     약속이 끝났거나 셀 일이 아니다. */
+var LEAD_SLA_BIZDAYS = { sourcing: 5 };
+var LEAD_OWING = { '': true, 'new': true, 'assigned': true };
+
+function lead_toDate(v) {
+    if (!v) return null;
+    if (v.toDate) { try { return v.toDate(); } catch (e) { return null; } }
+    if (v instanceof Date) return isNaN(v.getTime()) ? null : v;
+    if (typeof v === 'object' && typeof v.seconds === 'number') return new Date(v.seconds * 1000);
+    var d = new Date(v);
+    return isNaN(d.getTime()) ? null : d;
+}
+
+/* 제출일 **다음** 영업일부터 오늘까지 센다. 월요일 제출이면 화=1 … 월=5. */
+function lead_bizDaysSince(from, now) {
+    var a = lead_toDate(from), b = now || new Date();
+    if (!a) return null;
+    var cur = new Date(a.getFullYear(), a.getMonth(), a.getDate());
+    var end = new Date(b.getFullYear(), b.getMonth(), b.getDate());
+    if (end < cur) return 0;                       // 미래 날짜 — 0 으로 둔다
+    var n = 0, guard = 0;
+    while (cur < end && guard++ < 4000) {
+        cur.setDate(cur.getDate() + 1);
+        var dow = cur.getDay();
+        if (dow !== 0 && dow !== 6) n++;
+    }
+    return n;
+}
+
+/* 돌려주는 것: {state, days, left, en, ko}
+   state — 'none'(셀 일 아님) · 'aging'(기한 없는 유형) · 'ok' · 'due' · 'over' */
+function lead_due(it, now) {
+    if (!it || !LEAD_OWING[String(it.status || '')]) return { state: 'none' };
+    var days = lead_bizDaysSince(it.createdAt, now);
+    if (days === null) return { state: 'none' };
+    var sla = LEAD_SLA_BIZDAYS[String(it.type || '')];
+    if (!sla) {
+        return { state: 'aging', days: days,
+                 en: days + ' business day' + (days === 1 ? '' : 's') + ' open',
+                 ko: '영업일 ' + days + '일 경과' };
+    }
+    var left = sla - days;
+    if (left > 0)  return { state: 'ok',   days: days, left: left, en: 'D-' + left,          ko: 'D-' + left };
+    if (left === 0) return { state: 'due',  days: days, left: 0,    en: 'due today',          ko: '오늘까지' };
+    return { state: 'over', days: days, left: left,
+             en: (-left) + ' business day' + (left === -1 ? '' : 's') + ' overdue',
+             ko: '기한 ' + (-left) + '일 초과' };
+}
+
 var lead_state = { items: [], lastDoc: null, hasMore: false, loading: false, error: false,
-                   type: '', status: '', brand: '', authHooked: false,
+                   type: '', status: '', brand: '', due: '', authHooked: false,   // A-748: due
                    brands: null, brandsLoading: false, saving: false };
 
 // ── 메타 조회 ──
@@ -137,6 +199,14 @@ function leads_render(el) {
             + '<div class="adm-toolbar">'
             + leads_selectHtml('leadType',   [{ key: '', en: 'All types',    ko: '전체 유형' }].concat(LEAD_TYPES),    lead_state.type)
             + leads_selectHtml('leadStatus', [{ key: '', en: 'All statuses', ko: '전체 상태' }].concat(LEAD_STATUSES), lead_state.status)
+            /* A-748: 기한을 재기 시작했으니 **거를 수도 있어야** 한다 — 아니면
+               어드민이 리드 수만큼 눈으로 훑어야 누가 늦었는지 안다(B65-10 과 같은 결). */
+            + leads_selectHtml('leadDue', [
+                  { key: '',      en: 'Any deadline',   ko: '기한 전체' },
+                  { key: 'over',  en: 'Overdue only',   ko: '기한 초과만' },
+                  { key: 'due',   en: 'Due today',      ko: '오늘까지' },
+                  { key: 'aging', en: 'Open 5+ days',   ko: '5일 이상 경과' }
+              ], lead_state.due)
             + '<select id="leadBrand"></select>'
             + '<div class="adm-spacer"></div>'
             + '<button type="button" class="act-btn act-add" id="leadNewBtn" ' + tAttr('+ Manual entry', '+ 수동 등록') + '>' + escapeHtml(t('+ Manual entry', '+ 수동 등록')) + '</button>'
@@ -149,6 +219,7 @@ function leads_render(el) {
         el.innerHTML = html;
         document.getElementById('leadType').addEventListener('change',   function () { lead_state.type = this.value;   leads_draw(); });
         document.getElementById('leadStatus').addEventListener('change', function () { lead_state.status = this.value; leads_draw(); });
+        document.getElementById('leadDue').addEventListener('change',    function () { lead_state.due = this.value;    leads_draw(); });   // A-748
         document.getElementById('leadBrand').addEventListener('change',  function () { lead_state.brand = this.value;  leads_draw(); });
         document.getElementById('leadNewBtn').addEventListener('click', lead_openForm);
         document.getElementById('leadRefreshBtn').addEventListener('click', function () { leads_load(false); leads_loadBrands(true); });
@@ -280,11 +351,22 @@ function leads_waitAuth() {
 // ── 클라이언트 필터: 유형 · 상태 · 브랜드('' 전체, '__none' 미배정, 그 외 brandId) ──
 function leads_filtered() {
     var type = lead_state.type, status = lead_state.status, brand = lead_state.brand;
+    var due = lead_state.due;                       // A-748
+    var nowRef = new Date();                        // A-748: 한 번만 만든다 — 행마다 만들면 경계에서 답이 갈린다
     return lead_state.items.filter(function (it) {
         if (type && it.type !== type) return false;
         if (status && it.status !== status) return false;
         if (brand === '__none') { if (it.brandId) return false; }
         else if (brand && it.brandId !== brand) return false;
+        /* A-748: 선택칸을 만들어 두고 여기 안 넣으면 **아무 일도 안 하는 거르개**가
+           된다(`check-dead-buttons.py` 가 잡는 그 모양). 「5일 이상 경과」는
+           기한 없는 유형(aging)과 초과한 건을 함께 본다 — 둘 다 오래 묵은 것이다. */
+        if (due) {
+            var d = lead_due(it, nowRef);
+            if (due === 'over'  && d.state !== 'over') return false;
+            if (due === 'due'   && d.state !== 'due')  return false;
+            if (due === 'aging' && !((d.state === 'aging' && d.days >= 5) || d.state === 'over' || d.state === 'due')) return false;
+        }
         return true;
     });
 }
@@ -299,7 +381,16 @@ function leads_draw() {
     var more = document.getElementById('leadMoreBtn');
     if (more) more.style.display = lead_state.hasMore ? '' : 'none';
     if (!lead_state.loading && !lead_state.error) {   // 오류 상태면 요약문으로 덮지 않는다
-        leads_msg('Showing ' + list.length + ' of ' + lead_state.items.length + ' loaded', '불러온 ' + lead_state.items.length + '건 중 ' + list.length + '건 표시'
+        /* A-748: 초과 건수는 **거르개를 안 걸어도** 보여야 한다 — 거르개는
+           찾으러 간 사람만 쓴다. 불러온 것 전체에서 센다(화면에 보이는 것이 아니라). */
+        var over = 0;
+        for (var oi = 0; oi < lead_state.items.length; oi++) {
+            if (lead_due(lead_state.items[oi], new Date()).state === 'over') over++;
+        }
+        leads_msg('Showing ' + list.length + ' of ' + lead_state.items.length + ' loaded'
+            + (over ? ' · ' + over + ' overdue' : ''),
+            '불러온 ' + lead_state.items.length + '건 중 ' + list.length + '건 표시'
+            + (over ? ' · 기한 초과 ' + over + '건' : '')
             + (lead_state.hasMore ? t(' — more available', ' — 더 있음') : ''), false);
     }
 }
@@ -326,13 +417,35 @@ function leads_msg(enOrText, koOrIsErr, maybeIsErr) {
     el.classList.toggle('err', !!isErr);
 }
 
+/* A-748(2026-11-30): **경과를 재는 코드가 0곳이었다**(브론즈 65차 B65-6).
+   `sourcing-inquiry.html:147` 이 「영업일 5일 이내」를 약속하는데, 이 표에는
+   나이 표시도, 오래된 것 강조도, 나이 거르개도 없었다 — 어드민이 날짜를 손으로
+   세지 않으면 약속을 지킬 방법이 없었다.
+   2026-11-30 승리님: 「디데이가 어드민에 있거나 해야 카운트가 되지 않을까」 — 맞다.
+   ★ 기한을 약속한 유형(`sourcing`)만 D-day 로, 나머지는 **경과만 중립으로** 보인다.
+     없는 약속을 화면이 만들어 내지 않게 한다. */
+function lead_dueHtml(it) {
+    var d = lead_due(it, new Date());
+    if (d.state === 'none') return '';
+    var color = (d.state === 'over') ? '#b91c1c'
+              : (d.state === 'due')  ? '#b45309'
+              : (d.state === 'aging' && d.days >= 5) ? '#8a7a55'
+              : '#6b6459';
+    var weight = (d.state === 'over' || d.state === 'due') ? '700' : '400';
+    var title = (d.state === 'aging')
+        ? t('No response deadline was promised for this type.', '이 유형에는 약속한 응답 기한이 없습니다.')
+        : t('Promised: within 5 business days (sourcing inquiry).', '약속: 영업일 5일 이내 (소싱 문의).');
+    return '<small class="adm-log-sub" style="color:' + color + ';font-weight:' + weight + ';" title="'
+        + escapeAttr(title) + '" ' + tAttr(d.en, d.ko) + '>' + escapeHtml(t(d.en, d.ko)) + '</small>';
+}
+
 // ── 행 HTML — 모든 값 escapeHtml/escapeAttr (연락처·본문은 외부 입력) ──
 function leads_rowsHtml(list) {
     var html = '';
     for (var i = 0; i < list.length; i++) {
         var it = list[i] || {};
         html += '<tr>'
-            + '<td class="adm-nowrap">' + escapeHtml(fmtDate(it.createdAt)) + '</td>'
+            + '<td class="adm-nowrap">' + escapeHtml(fmtDate(it.createdAt)) + lead_dueHtml(it) + '</td>'
             + '<td>' + lead_typeBadge(it.type) + '</td>'
             + '<td>' + escapeHtml(it.name || '-') + (it.company ? '<small class="adm-log-sub">' + escapeHtml(it.company) + '</small>' : '') + '</td>'
             + '<td>' + escapeHtml(it.email || '-') + (it.phone ? '<small class="adm-log-sub">' + escapeHtml(it.phone) + '</small>' : '') + '</td>'
