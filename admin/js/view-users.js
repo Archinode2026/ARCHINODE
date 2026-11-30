@@ -71,7 +71,16 @@ function users_render(el) {
             + '</div>'
             + '<p class="adm-set-intro" ' + tAttr(USR_INTRO.en, USR_INTRO.ko) + '>' + escapeHtml(t(USR_INTRO.en, USR_INTRO.ko)) + '</p>'
             + '<div class="adm-msg" id="usrMsg"></div>'
-            + '<table><thead>' + users_theadHtml() + '</thead><tbody id="usrTable"></tbody></table>'
+            /* ★★ A-752(브론즈 66차 B66-2, 2026-12-01): 이 표가 **가로 스크롤 상자 없이**
+               그려졌다. `admin/dashboard.html` 의 손으로 쓴 표 **넷은 전부**
+               `<div class="adm-table-wrap">` 안에 있고 `view-logs.js` 도 그렇다 —
+               **JS 로 그리는 다섯 모듈만** 안 받았다(A-197 의 처방이 형제에 안 왔다).
+               `.adm-table-wrap` 이 `overflow-x:auto` + `-webkit-overflow-scrolling:touch`
+               + `overscroll-behavior-x:contain` 을 주는 유일한 자리다(`admin/admin.css:332-336`).
+               없으면 `admin/admin.css:93-100`(R-072)이 이미 적어 둔 증상이 돌아온다 —
+               **「폭 규칙이 없으면 어느 한 열이 1글자씩 세로로 쌓인다」**.
+               승리님이 폰으로 보는 화면이고, 리드 표는 **8열**이다. */
+            + '<div class="adm-table-wrap"><table><thead>' + users_theadHtml() + '</thead><tbody id="usrTable"></tbody></table></div>'
             + '<div class="adm-more"><button type="button" class="act-btn act-add" id="usrMoreBtn" style="display:none;" ' + tAttr('Load more', '더 보기') + '>' + escapeHtml(t('Load more', '더 보기')) + '</button></div>'
             + '</div>';
         el.innerHTML = html;

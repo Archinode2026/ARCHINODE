@@ -70,6 +70,23 @@ body { font-family: 'Inter', 'Noto Sans KR', sans-serif; background: var(--gray-
 
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 16px; }
 .card { background: var(--white); border-radius: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.04); overflow: hidden; cursor: pointer; transition: all 0.2s; border: 1px solid transparent; }
+/* ★★ A-752(브론즈 66차 B66-3, 2026-12-01) — **A-690 의 처방이 형제에 안 왔다.**
+   이 쪽의 카드가 `<div class="card" onclick="openModal(...)">` 였다. A-690 이 적은
+   그대로다 — 「`div` 에 `onclick` 만 달면 Tab 으로 닿지도, Enter·Space 로 눌리지도,
+   보조기기가 「단추」라고 읽지도 않는다」.
+   ★ 그리고 **이 카드가 기록을 여는 유일한 길이다** — `openModal` 을 부르는 다른
+     자리가 없다. 즉 키보드만 쓰는 운영자는 이 화면의 기록을 **한 건도 열 수 없었다.**
+   A-690 은 대시보드 통계 카드 넷을 고치고 `tools/test-modal-dismiss.js` 에 6가지를
+   더했는데, **그 시험이 대시보드만 본다.** 세 형제는 안 봤다.
+   `button` 으로 바꾸고 브라우저 기본 단추 꼴을 되돌린다(A-690 과 같은 어휘).
+   초점 고리는 두 겹 — 카드 배경이 흰색이라 바깥 흰 테를 먼저 깔아야 어디서든 3:1 을 넘는다. */
+button.card {
+  display: block; width: 100%; text-align: left; font: inherit; color: inherit;
+}
+button.card:focus-visible {
+  outline: 2px solid #141414; outline-offset: 2px; box-shadow: 0 0 0 6px rgba(255,255,255,0.92);
+}
+
 .card:hover { box-shadow: 0 4px 16px rgba(0,0,0,0.08); border-color: var(--accent); }
 .card-thumb { width: 100%; height: 160px; background: var(--gray-100); background-size: cover; background-position: center; position: relative; }
 .card-thumb.no-img { display: flex; align-items: center; justify-content: center; color: var(--ink-soft); font-size: 2rem; }
@@ -117,7 +134,8 @@ body { font-family: 'Inter', 'Noto Sans KR', sans-serif; background: var(--gray-
 .images-grid img { width: 100%; height: 80px; object-fit: cover; border-radius: 4px; background: var(--gray-100); }
 
 .modal-foot { padding: 20px 32px; border-top: 1px solid var(--gray-200); background: var(--gray-50); display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; border-radius: 0 0 12px 12px; }
-.act-btn { padding: 9px 18px; border: none; border-radius: 5px; font-size: 0.85rem; font-weight: 600; cursor: pointer; font-family: inherit; transition: opacity 0.2s; }
+/* A-752(B66-1): 터치 과녁 44px — 까닭은 `admin/dashboard.html` 의 같은 선언 주석에 적었다. */
+.act-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 9px 18px; border: none; border-radius: 5px; font-size: 0.85rem; font-weight: 600; cursor: pointer; font-family: inherit; transition: opacity 0.2s; }
 .act-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .act-review { background: #1d4ed8; color: var(--white); }
 .act-revise { background: #6d28d9; color: var(--white); }
@@ -380,13 +398,15 @@ function renderCards() {
       ? '<span class="flag flag-en-present" data-en="EN ✓" data-ko="영문 있음">EN ✓</span>'
       : '<span class="flag flag-en-missing" data-en="EN missing" data-ko="영문 없음">EN missing</span>';
     var preview = escapeHtml((d.originalBody || '').substring(0, 200));
-    grid += '<div class="card" onclick="openModal(\'' + d.id + '\')">' + thumb
+    /* A-752(B66-3): `div`+`onclick` → `button`. A-690 의 처방이 이 쪽에 안 왔다.
+       `type="button"` 을 빼면 폼 안에서 제출로 동작한다. */
+    grid += '<button type="button" class="card" onclick="openModal(\'' + d.id + '\')">' + thumb
       + '<div class="card-body">'
       + '<div class="card-brand">' + escapeHtml(d.brandName || '—') + '</div>'
       + '<div class="card-title">' + escapeHtml(d.title || '—') + '</div>'
       + '<div class="card-preview">' + preview + '</div>'
       + '<div class="card-meta"><span>' + formatDate(d.createdAt) + '</span><div class="meta-flags">' + enFlag + '</div></div>'
-      + '</div></div>';
+      + '</div></button>';   // A-752(B66-3): card-body 닫고 card(button) 닫는다
   });
   grid += '</div>';
   container.innerHTML = grid;

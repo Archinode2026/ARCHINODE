@@ -77,7 +77,8 @@ td a:hover { text-decoration: underline; }
 .status-approved { background: #d1fae5; color: #065f46; }
 .status-rejected { background: #fee2e2; color: #991b1b; }
 
-.act-btn { border: none; padding: 6px 14px; border-radius: 4px; font-size: 0.78rem; font-weight: 600; cursor: pointer; font-family: inherit; margin-right: 4px; white-space: nowrap; }
+/* A-752(B66-1): 터치 과녁 44px — 까닭은 `admin/dashboard.html` 의 같은 선언 주석에 적었다. */
+.act-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; border: none; padding: 6px 14px; border-radius: 4px; font-size: 0.78rem; font-weight: 600; cursor: pointer; font-family: inherit; margin-right: 8px; margin-bottom: 4px; white-space: nowrap; }
 .act-approve { background: #d1fae5; color: #065f46; }
 .act-approve:hover { background: #a7f3d0; }
 .act-reject { background: #fee2e2; color: #991b1b; }

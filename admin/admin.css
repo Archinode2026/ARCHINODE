@@ -343,7 +343,9 @@ h1, h2, .adm-reg-body h1, .adm-reg-body h2, .adm-reg-body h3 {
   /* 남은 열에 숨 쉴 공간 */
   body .adm-table-wrap th,
   body .adm-table-wrap td { padding: 10px 8px; }
-  body .adm-table-wrap td .act-btn { padding: 7px 10px; font-size: 0.74rem; }
+  /* A-752(B66-1): 좁은 화면에서 padding 을 줄이는 자리다. **`min-height` 는
+     건드리지 않는다** — 줄이면 폰에서 과녁이 다시 24px 이 된다. 여백만 줄인다. */
+  body .adm-table-wrap td .act-btn { padding: 7px 10px; font-size: 0.74rem; min-height: 44px; }
   /* 여백 회수 — 375 화면에서 .admin 24 + .section-card 24 = 좌우 96px(26%)가
      여백이었다. 내용 상자가 279px 밖에 안 남아 표가 들어갈 자리가 없었다.
      (두 규칙 모두 dashboard.html 인라인 <style> 에 있어 body 접두사가 필요하다) */

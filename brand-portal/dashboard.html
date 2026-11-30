@@ -129,7 +129,10 @@ body { font-family: 'Inter', 'Noto Sans KR', sans-serif; background: var(--gray-
 
 /* TABS */
 .tabs { display: flex; gap: 0; margin-bottom: 24px; border-bottom: 2px solid var(--gray-200); }
-.tab { padding: 10px 20px; font-size: 0.88rem; font-weight: 600; color: var(--ink-soft); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -2px; transition: all 0.3s; }
+/* A-752(브론즈 66차 B66-6): ≈36.9px 이었다. **같은 파일이 다른 네 자리에서는
+   44px 을 지킨다**(`:78` 입력칸 · `:87` `.bp-cat-check` · `:93` `.btn` — A-426).
+   탭 하나만 어긋났다. 어드민 `.tab` 은 `padding:14px` 로 이미 ≈44px 이다. */
+.tab { min-height: 44px; display: inline-flex; align-items: center; padding: 10px 20px; font-size: 0.88rem; font-weight: 600; color: var(--ink-soft); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -2px; transition: all 0.3s; }
 .tab:hover { color: var(--gray-700); }
 .tab.active { color: var(--black); border-bottom-color: var(--accent); }
 .tab-content { display: none; }

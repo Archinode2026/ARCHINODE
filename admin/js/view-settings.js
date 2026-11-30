@@ -409,7 +409,10 @@ function set_categoriesHtml(cats) {
     var html = '<p class="adm-set-intro"><span ' + tAttr(catIntroEn, catIntroKo) + '>'
         + escapeHtml(t(catIntroEn, catIntroKo)) + '</span>'
         + escapeHtml(String(cats.mains.length) + ' + ' + String(cats.subCount)) + '</p>'
-        + '<table class="adm-cat-table"><thead><tr>'
+        /* A-752(B66-2): 가로 스크롤 상자. 이 표는 3열뿐이지만 둘째 열이
+           서브카테고리를 쉼표로 이어 붙여 **한 칸이 매우 길다** — 폰에서
+           상자가 없으면 쪽 전체가 밀린다. 까닭은 `view-leads.js` 주석 참조. */
+        + '<div class="adm-table-wrap"><table class="adm-cat-table"><thead><tr>'
         + '<th ' + tAttr('Category', '대분류') + '>' + escapeHtml(t('Category', '대분류')) + '</th>'
         + '<th ' + tAttr('Subcategories', '서브카테고리') + '>' + escapeHtml(t('Subcategories', '서브카테고리')) + '</th>'
         + '</tr></thead><tbody>';
@@ -423,7 +426,7 @@ function set_categoriesHtml(cats) {
         html += '<tr><td class="adm-nowrap"><strong>' + escapeHtml(c.en) + '</strong><small class="adm-log-sub">' + escapeHtml(c.ko) + ' · ' + escapeHtml(String(c.subs.length)) + '</small></td>'
             + '<td>' + subs + '</td></tr>';
     }
-    html += '</tbody></table>' + set_adminsHtml();
+    html += '</tbody></table></div>' + set_adminsHtml();   // A-752(B66-2): adm-table-wrap 닫기
     return html;
 }
 

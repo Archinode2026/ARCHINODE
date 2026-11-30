@@ -142,7 +142,30 @@ tr:hover { background: var(--gray-50); }
 .rv-statusbar input { flex: 1; min-width: 160px; }
 
 /* ACTION BUTTONS */
-.act-btn { padding: 5px 12px; border: none; border-radius: 4px; font-size: 0.75rem; font-weight: 600; cursor: pointer; font-family: inherit; margin-right: 4px; transition: opacity 0.3s; }
+/* A-752(B66-5): 이 쪽에 `h1` 이 없어서 새로 뒀다. 형제 어드민 쪽의 `h1` 꼴에 맞춘다
+   (`admin/articles.html` 의 `.page-head h1`). 꾸밈이 없으면 브라우저 기본 2em 으로
+   떠서 통계 카드보다 커진다. */
+.adm-main > h1.adm-page-title {
+  font-size: 1.35rem; font-weight: 700; color: var(--black, #141414);
+  margin: 0 0 20px; letter-spacing: -0.01em;
+}
+
+/* ★★ A-752(브론즈 66차 B66-1, 2026-12-01) — **44px 관례가 어드민에만 안 왔다.**
+   이 저장소는 터치 과녁 44px 을 **일곱 번** 올렸다(A-007·113·286·353·393·460·463)
+   — 그리고 같은 파일들이 44px 을 **알고 있다**: `.topbar .logout-btn` 이 어드민·포털
+   8파일 전부에 `min-height:44px` 로 있고, 포털은 입력칸·`.bp-cat-check`·`.btn` 까지
+   받았다(A-426). **`.act-btn` 만 일곱 번 모두에서 빠졌다** — A-746·A-731 이 적은
+   「고쳤다 ≠ 다 고쳤다」 그 모양이다. 관례가 아니라 누락이다.
+   ★ 가장 나쁜 자리: `admin/dashboard.html` 의 승인·거절이 **4px 간격**으로 나란히
+     섰다(`margin-right:4px`). 누르는 것은 `updateBrand(…,'approved'|'rejected')` 로
+     **되돌리기 어려운 동작**이고, 승리님이 폰으로 누르는 자리다.
+   ★ `display` 가 아예 없어서 `min-height` 만으로는 안 먹는다 — `.act-btn` 은
+     `<a>` 로도 쓰인다(`brandActionButtons` 의 페이지 단추). `inline-flex` 로 못 박는다.
+   ★ 간격도 4 → 8px 로 넓힌다. WCAG 2.5.8 의 간격 예외는 24px 원이 안 겹칠 때만
+     통과인데, 24px 높이에 4px 간격이면 겹친다.
+   ★ 44px 은 **무조건**이다 — `.logout-btn`·`.field input` 의 선례가 그렇다
+     (미디어 쿼리로 감싸면 데스크톱에서 다시 작아진다). */
+.act-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 5px 12px; border: none; border-radius: 4px; font-size: 0.75rem; font-weight: 600; cursor: pointer; font-family: inherit; margin-right: 8px; margin-bottom: 4px; transition: opacity 0.3s; }
 .act-btn:hover { opacity: 0.8; }
 .act-approve { background: #d1fae5; color: #065f46; }
 .act-reject { background: #fee2e2; color: #991b1b; }
@@ -246,6 +269,17 @@ tr:hover { background: var(--gray-50); }
 <aside id="adminSidebar"></aside>
 <div class="adm-main">
 
+    <!-- ★ A-752(브론즈 66차 B66-5, 2026-12-01): 이 쪽에 **`h1` 이 하나도 없었다** —
+         머리글이 `h2` 에서 시작했다. 형제 어드민 쪽들은 전부 `h1` 이 있다
+         (`articles.html:197` 등). 이 쪽만 빠졌다.
+         ★ 두 검사기가 **둘 다 이 쪽을 안 본다**: `check-heading-levels.py:42` 가
+           `admin/` 을 명시적으로 제외하고, `check-main-landmark.py:59` 는 `skip-link`
+           없는 쪽을 조용히 건너뛴다(어드민은 `skip-link` 가 0개다).
+           **승리님이 폰으로 가장 자주 보는 쪽이 두 검사기 모두의 사각지대였다.**
+         ★ `<main>` 은 두지 않는다 — 어드민 14쪽 전부에 없고, 그것이 이 집안의
+           관례다(운영 도구라 `check-main-landmark` 가 일부러 비켜 둔다).
+           `h1` 하나만 맞춘다. 관례를 바꾸는 것은 내 판단 밖이다. -->
+    <h1 class="adm-page-title" data-en="Admin Dashboard" data-ko="어드민 대시보드">Admin Dashboard</h1>
 
     <!-- STATS -->
     <div class="stats-row">

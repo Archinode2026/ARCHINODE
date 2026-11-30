@@ -59,8 +59,25 @@
 .pp-main-image { width:100%; aspect-ratio:1; overflow:hidden; background:var(--gray-100); border-radius:4px; margin-bottom:12px; }
 .pp-main-image img { width:100%; height:100%; object-fit:cover; }
 .pp-thumbs { display:flex; gap:8px; }
-.pp-thumb { width:72px; height:72px; overflow:hidden; border-radius:4px; border:2px solid var(--gray-200); cursor:pointer; transition:border-color 0.2s; }
+/* ★★ A-752(브론즈 66차 B66-4, 2026-12-01): 섬네일이 `div`+`onclick` 이었다.
+   크기는 72px 로 넉넉한데 **키보드로 닿지 않았다** — `tabindex` 도 `role` 도 없고,
+   CSS 가 `.pp-thumb.active, .pp-thumb:hover` 만 정의해 `:focus-visible` 도 없었다.
+   그래서 키보드·스크린리더 손님은 **제품의 둘째 사진 이후를 볼 길이 없었다.**
+   손님 쪽 쪽이고, A-690 이 어드민에서 고친 그 처방을 여기에도 준다.
+   ★ `aria-label` 로 몇 번째 사진인지 말한다 — 안쪽 그림의 대체글은 「무엇이 보이나」이고
+     (★ 그 태그 이름을 주석에 그대로 적었더니 `check-alt-duplication` 이 그것을 진짜
+      그림으로 읽고 울었다. **내 주석이 내 검사기를 깬 여섯 번째**다 — A-726·727·731·737
+      에서 같은 일을 겪었다. 주석에 태그를 적을 때는 이름을 풀어 쓴다.)
+     단추의 이름은 「누르면 무엇이 되나」다. 그림은 `alt=""`+`role="presentation"` 으로
+     장식임을 밝힌다(단추가 이미 이름을 갖고 있어 두 번 읽히면 거슬린다).
+   ★ 까닭을 **JS 템플릿 밖**에 적는다 — 처음에 템플릿 문자열 안에 HTML 주석으로
+     넣었더니 글자로 들어가 `check-inline-script-syntax` 가 「화면이 통째로 죽는다」로
+     울었다. 템플릿 안은 주석 자리가 아니다. */
+.pp-thumb { width:72px; height:72px; overflow:hidden; border-radius:4px; border:2px solid var(--gray-200); cursor:pointer; transition:border-color 0.2s; padding:0; background:none; display:block; }
 .pp-thumb.active, .pp-thumb:hover { border-color:var(--black); }
+/* A-752(B66-4): `button` 이 됐으니 초점 고리를 준다. 섬네일 배경이 사진이라
+   바깥 흰 테를 먼저 깔아야 어두운 고리가 어디서든 보인다(A-690·A-589 와 같은 어휘). */
+.pp-thumb:focus-visible { outline:2px solid #141414; outline-offset:2px; box-shadow:0 0 0 5px rgba(255,255,255,0.92); }
 .pp-thumb img { width:100%; height:100%; object-fit:cover; }
 
 /* Product Info */
@@ -872,8 +889,8 @@ function renderProduct(p, related) {
                 </div>
                 ${(pImageUrl && pImages.length > 0) ? `
                 <div class="pp-thumbs">
-                    ${pImageUrl ? `<div class="pp-thumb active" onclick="changeImg('${pImageUrl}',this)"><img loading="lazy" src="${pImageUrl}" alt="Main"></div>` : ''}
-                    ${pImages.map(img => `<div class="pp-thumb" onclick="changeImg('${img}',this)"><img loading="lazy" src="${img}" alt="${pName}"></div>`).join('')}
+                    ${pImageUrl ? `<button type="button" class="pp-thumb active" onclick="changeImg('${pImageUrl}',this)" data-en="Show main photo" data-ko="대표 사진 보기" aria-label="${errPick('Show main photo', '대표 사진 보기')}"><img loading="lazy" src="${pImageUrl}" alt="" role="presentation"></button>` : ''}
+                    ${pImages.map((img, ix) => `<button type="button" class="pp-thumb" onclick="changeImg('${img}',this)" aria-label="${errPick('Show photo ' + (ix + 2), (ix + 2) + '번째 사진 보기')}"><img loading="lazy" src="${img}" alt="" role="presentation"></button>`).join('')}
                 </div>` : ''}
             </div>
 
