@@ -324,6 +324,13 @@ tr:hover { background: var(--gray-50); }
                     <option value="approved" data-en="Approved" data-ko="승인됨">Approved</option>
                     <option value="suspended" data-en="Suspended" data-ko="정지됨">Suspended</option>
                     <option value="rejected" data-en="Rejected" data-ko="거절됨">Rejected</option>
+                    <!-- A-750: 청구할 때가 된 브랜드를 **목록으로** 볼 수 있어야 한다.
+                         전에는 상세 모달을 브랜드 수만큼 열어야 누가 만료됐는지 알았다
+                         (브론즈 64차 B64-10). 거르개는 상태와 섞지 않고 같은 선택칸에
+                         둔다 — 어드민이 보는 칸을 늘리지 않는 쪽이 낫다. -->
+                    <option value="bl-due" data-en="— Payment due" data-ko="— 미납">— Payment due</option>
+                    <option value="bl-notice" data-en="— Notice needed (30 days)" data-ko="— 공지 필요 (30일)">— Notice needed (30 days)</option>
+                    <option value="bl-paid" data-en="— Paid" data-ko="— 결제됨">— Paid</option>
                 </select>
                 <span class="rv-spacer"></span>
                 <span id="brandFilterNote" style="font-size:0.8rem;color:var(--ink-soft);"></span>
@@ -445,7 +452,7 @@ tr:hover { background: var(--gray-50); }
 <script src="js/modal-dismiss.js?v=20261125a"></script>
 <!-- A-731: 기사 태그의 두 말 지도가 여기 있다 (브론즈 61차 ④ⓐ) -->
     <script src="../articles-lang.js?v=20261127"></script>
-    <script src="../free-period.js?v=20261126"></script>
+    <script src="../free-period.js?v=20261130"></script>
     <script src="js/admin-core.js?v=20261105b"></script>
 <script src="js/admin-nav.js?v=20261104g"></script>
 <script src="js/view-dashboard.js?v=20261105a"></script>
@@ -567,7 +574,15 @@ function renderBrands() {
         total++;
         if (b.status === 'pending') pending++;
         if (b.status === 'approved') approved++;
-        if (want !== 'all' && b.status !== want) return;
+        /* A-750: `bl-` 로 시작하는 값은 청구 거르개다. 상태 거르개와 **같은 선택칸**을
+           쓰므로 여기서 갈라 본다. 승인된 브랜드만 청구 대상이다. */
+        if (want.indexOf('bl-') === 0) {
+            if (b.status !== 'approved') return;
+            var blr = (typeof fpBilling === 'function') ? fpBilling(b, new Date()) : { state: 'none' };
+            if (want === 'bl-due'    && blr.state !== 'due') return;
+            if (want === 'bl-notice' && !(blr.state === 'free-notice' || blr.state === 'paid-notice')) return;
+            if (want === 'bl-paid'   && blr.state !== 'paid') return;
+        } else if (want !== 'all' && b.status !== want) return;
         shown++;
         const doc = { id: b.id };
         tbody.innerHTML += `
@@ -577,7 +592,7 @@ function renderBrands() {
                 <td class="adm-col-sub">${admCatBadge(b.category)}</td>
                 <td class="adm-col-sub">${escapeHtml(b.contactName || '-')}<br><small style="color:#6b6459;">${escapeHtml(b.email)}</small></td>
                 <td class="adm-col-sub">${b.koreanDealer && b.koreanDealer.name ? `<strong>${escapeHtml(b.koreanDealer.name)}</strong><br><small style="color:#6b6459;">${escapeHtml(b.koreanDealer.contact || '')}</small>` : '<span style="color:#ddd5c7;">—</span>'}</td>
-                <td>${admStatusBadge(b.status)}</td>
+                <td>${admStatusBadge(b.status)}${brandBillingTag(b)}</td>
                 <td>${brandActionButtons(b, doc.id)}</td>
             </tr>`;
     });
@@ -1011,7 +1026,33 @@ async function viewBrand(docId) {
            그것을 어겼다 — 한국어 어드민에 「무료 기간 | Free until …」이 떴다. */
         statusHistoryHtml += `<div class="detail-row"><div class="detail-label">${tSpan('Free period', '무료 기간')}</div>` +
             `<div class="detail-value" style="color:${fpColor}">${tSpan(fpL.en, fpL.ko)}</div></div>`;
-    } catch (e) { console.warn('[viewBrand] 무료 기간 계산 실패', e); }
+
+        /* ★ A-750(2026-11-30): **청구.** 승리님 결정으로 입점 요금을 받기 시작한다
+           (A-745 · 브론즈 64차 B64-1). 그 전까지는 만료가 빨간 글자 한 줄로만 끝났고,
+           **받는 길도 알리는 길도 0곳**이었다. 약관 제5조 3항이 약속한 「유료 전환 시
+           최소 30일 전 사전 공지」를 하는 코드도 없었다.
+           ★ 결제는 **PayPal 링크**다 — 사이트에 SDK 를 붙이지 않는다(A-501 선례 ·
+             한국 사업자는 Stripe 가입 불가, A-731). 어드민이 PayPal 에서 링크를 만들어
+             아래 칸에 붙여 넣고, 그 링크가 메일로 나간다.
+           ★ **여전히 아무것도 막지 않는다** — A-726 의 결정이 유효하다. 결제 경로가
+             생겼어도 자동 차단은 넣지 않는다. 미납을 어떻게 할지는 따로 정할 일이다.
+           ★ 계산은 `free-period.js` 한 곳에서만 한다 — 「언제까지 무료」와 「언제부터
+             유료」가 이어진 하나의 선이라, 두 곳에서 세면 경계에서 답이 갈린다. */
+        const bl = fpBillingLabel(b, new Date());
+        const blColor = (bl.state === 'due') ? '#991b1b'
+                      : (bl.state === 'free-notice' || bl.state === 'paid-notice') ? '#b45309'
+                      : (bl.state === 'paid') ? '#065f46' : '#5d564c';
+        statusHistoryHtml += `<div class="detail-row"><div class="detail-label">${tSpan('Billing', '청구')}</div>` +
+            `<div class="detail-value" style="color:${blColor};font-weight:${bl.state === 'due' ? '700' : '400'}">${tSpan(bl.en, bl.ko)}</div></div>`;
+        if (b.plan) {
+            statusHistoryHtml += `<div class="detail-row"><div class="detail-label">${tSpan('Plan', '요금제')}</div>` +
+                `<div class="detail-value">${tSpan(FP_PRICE[b.plan] || b.plan, FP_PRICE_KO[b.plan] || b.plan)}</div></div>`;
+        }
+        if (b.paymentLink) {
+            statusHistoryHtml += `<div class="detail-row"><div class="detail-label">${tSpan('Payment link', '결제 링크')}</div>` +
+                `<div class="detail-value"><a href="${escapeAttr(b.paymentLink)}" target="_blank" rel="noopener noreferrer">${escapeHtml(b.paymentLink)}</a></div></div>`;
+        }
+    } catch (e) { console.warn('[viewBrand] 무료 기간·청구 계산 실패', e); }
     }   // A-744: if (b.status === 'approved')
     if (b.statusReason) {
         statusHistoryHtml += `<div class="detail-row"><div class="detail-label" data-en="Last Reason" data-ko="최근 사유">Last Reason</div><div class="detail-value" style="white-space:pre-wrap;">${escapeHtml(b.statusReason)}</div></div>`;
@@ -1062,8 +1103,209 @@ async function viewBrand(docId) {
               ? escapeHtml(t('Agreed', '동의함') + (b.agreedVendorTermsAt ? ' · ' + fmtDate(b.agreedVendorTermsAt) : ''))
               : '<span style="color:#8a2b2b;">' + escapeHtml(t('No record', '기록 없음')) + '</span>'
         }</div></div>
+        ${billingBarHtml(b, docId)}
         <div style="margin-top:20px;">${actionsHtml}</div>`;
     document.getElementById('modal').classList.add('show');
+    bindBillingBar(b, docId);   // A-750
+}
+
+/* ── 청구 조작 칸 (A-750, 2026-11-30) ───────────────────────────────
+   승리님 결정: **입점 요금을 받기 시작한다**(A-745 · 브론즈 64차 B64-1).
+   그 전까지는 만료가 빨간 글자 한 줄로 끝났고 **받는 길도 알리는 길도 0곳**이었다.
+
+   ★ 결제는 **PayPal 링크**다(승리님 결정 · A-501 선례). 사이트에 SDK 를 붙이지
+     않는다 — 어드민이 PayPal 에서 링크를 만들어 칸에 붙여 넣고 그 링크가 메일로
+     나간다. 한국 사업자는 Stripe 가입 불가(A-731).
+   ★ 승인된 브랜드에만 보인다 — 대기·정지·거절에 청구 얘기는 지금 할 말이 아니다
+     (A-744 ②가 무료 기간에서 세운 판단).
+   ★ 메일 둘을 **어드민이 눌러서** 보낸다. 자동 발송(cron)이 없고 만들려면 서버 쪽
+     비밀키가 필요하다 — A-726 의 결정(「연락은 사람이 한다」)과도 맞는다. 대신
+     **누구에게 보내야 하는지**를 목록과 상세가 말해 준다(안 그러면 브랜드 수만큼
+     모달을 열어야 한다 — B64-10).
+   ★ 보낸 시각을 남기고 **단추에 보인다** — B64-11 이 배운 「담은 것은 읽어야
+     한다」. 안 보이면 같은 메일을 두 번 보낸다.
+   ★ **여전히 아무것도 막지 않는다** — A-726 의 결정이 유효하다. */
+function billingBarHtml(b, docId) {
+    if (b.status !== 'approved') return '';
+    var r = (typeof fpBilling === 'function') ? fpBilling(b, new Date()) : { state: 'none' };
+    var needNotice = (r.state === 'free-notice' || r.state === 'paid-notice');
+    var isDue = (r.state === 'due');
+    var planNow = b.plan || '';
+    var pu = (typeof fpToDate === 'function') ? fpToDate(b.paidUntil) : null;
+    var paidText = pu ? fpDateText(pu) : '';
+    return '' +
+      '<div class="detail-row" style="flex-direction:column;align-items:stretch;gap:10px;margin-top:18px;padding-top:16px;border-top:1px solid #e8e2d6;">' +
+        '<div class="detail-label" style="font-weight:700;">' + tSpan('Billing actions', '청구 작업') + '</div>' +
+        '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;">' +
+          '<label style="font-size:0.82rem;">' + tSpan('Plan', '요금제') + '<br>' +
+            '<select id="blPlan" style="padding:8px;">' +
+              '<option value=""' + (planNow === '' ? ' selected' : '') + '>' + escapeHtml(t('- none -', '- 없음 -')) + '</option>' +
+              '<option value="monthly"' + (planNow === 'monthly' ? ' selected' : '') + '>' + escapeHtml(t(FP_PRICE.monthly, FP_PRICE_KO.monthly)) + '</option>' +
+              '<option value="yearly"' + (planNow === 'yearly' ? ' selected' : '') + '>' + escapeHtml(t(FP_PRICE.yearly, FP_PRICE_KO.yearly)) + '</option>' +
+            '</select></label>' +
+          '<label style="font-size:0.82rem;">' + tSpan('Paid until', '결제 완료일') + '<br>' +
+            '<input type="date" id="blPaidUntil" value="' + escapeAttr(paidText) + '" style="padding:8px;"></label>' +
+          '<label style="flex:1;min-width:240px;font-size:0.82rem;">' + tSpan('PayPal payment link', 'PayPal 결제 링크') + '<br>' +
+            '<input type="url" id="blLink" value="' + escapeAttr(b.paymentLink || '') + '" placeholder="https://www.paypal.com/..." style="width:100%;padding:8px;"></label>' +
+          '<button class="act-btn act-add" id="blSaveBtn">' + escapeHtml(t('Save billing', '청구 정보 저장')) + '</button>' +
+        '</div>' +
+        '<p style="font-size:0.8rem;color:#5d564c;margin:0;padding:8px 12px;background:#fdf8ee;border-radius:6px;">' +
+          escapeHtml(t('The two buttons below send e-mail to the brand. Terms Art. 5(3) promises notice at least 30 days before the paid period starts.',
+                       '아래 두 단추는 브랜드에게 메일을 보냅니다. 약관 제5조 3항이 「유료 전환 최소 30일 전 공지」를 약속합니다.')) +
+        '</p>' +
+        '<div style="display:flex;gap:10px;flex-wrap:wrap;">' +
+          '<button class="act-btn act-approve" id="blNoticeBtn"' + (needNotice ? '' : ' disabled') +
+            ' title="' + escapeAttr(needNotice ? '' : t('Only when the period ends within 30 days.', '기간 종료가 30일 이내일 때만 보냅니다.')) + '">' +
+            escapeHtml(t('Send 30-day notice', '30일 전 공지 보내기')) +
+            (b.billingNoticeAt ? escapeHtml(t(' (sent ', ' (보냄 ') + fmtDate(b.billingNoticeAt) + ')') : '') + '</button>' +
+          '<button class="act-btn act-view" id="blExpiredBtn"' + (isDue ? '' : ' disabled') +
+            ' title="' + escapeAttr(isDue ? '' : t('Only when the period has passed.', '기간이 지난 뒤에만 보냅니다.')) + '">' +
+            escapeHtml(t('Send payment request', '결제 안내 보내기')) +
+            (b.billingExpiredAt ? escapeHtml(t(' (sent ', ' (보냄 ') + fmtDate(b.billingExpiredAt) + ')') : '') + '</button>' +
+        '</div>' +
+      '</div>';
+}
+
+/* 메일 본문 — `cons_sendAnswerMail`(A-735) 패턴: 평문 · `to`+`message.subject/text`
+   세 키만(A-569) · 제목 190자 · `replyTo` 는 못 담으니 본문에 주소를 적는다(A-737). */
+var BL_SUBJECT_MAX = 190;
+function bl_subject(kind, b) {
+    var s = (kind === 'notice')
+        ? '[ARCHINODE] Your free period ends soon'
+        : '[ARCHINODE] Payment for your ARCHINODE listing';
+    var c = String(b.brandName || '').replace(/\s+/g, ' ').trim();
+    if (c) s += ' - ' + c;
+    return s.length > BL_SUBJECT_MAX ? s.slice(0, BL_SUBJECT_MAX - 1) + '…' : s;
+}
+function bl_body(kind, b, r, link) {
+    var until = r.until ? fpDateText(r.until) : '';
+    var price = b.plan ? FP_PRICE[b.plan] : (FP_PRICE.monthly + ' or ' + FP_PRICE.yearly);
+    var lines = ['Dear ' + String(b.brandName || 'partner') + ' team,', ''];
+    if (kind === 'notice') {
+        lines.push('Your free period on ARCHINODE ends on ' + until + ' (' + r.days + ' days from today).');
+        lines.push('');
+        lines.push('After that date the listing fee is ' + price + '.');
+        if (link) { lines.push(''); lines.push('You can pay here:'); lines.push(link); }
+        lines.push('');
+        lines.push('Your brand page stays online while we sort this out — nothing is switched off automatically.');
+    } else {
+        lines.push('Your free period on ARCHINODE ended on ' + until + '.');
+        lines.push('');
+        lines.push('The listing fee is ' + price + '.');
+        if (link) { lines.push(''); lines.push('You can pay here:'); lines.push(link); }
+        lines.push('');
+        lines.push('Your brand page is still online. If you would rather not continue, tell us and we will take the page down.');
+    }
+    lines.push('', 'Questions: office@archinode.org', '', 'Best regards,', 'ARCHINODE Team', 'https://archinodekr.com');
+    return lines.join('\n');
+}
+
+var blSaving = false;
+function bindBillingBar(b, docId) {
+    if (b.status !== 'approved') return;
+    var saveBtn = document.getElementById('blSaveBtn');
+    var noticeBtn = document.getElementById('blNoticeBtn');
+    var expBtn = document.getElementById('blExpiredBtn');
+    if (!saveBtn) return;
+
+    /* 저장 — 청구 칸 셋. 규칙은 어드민에게 전부 허용하지만, **브랜드 본인은
+       이 칸들을 못 바꾼다**(`notChangingAny` 에 넣었다 — A-750). */
+    saveBtn.addEventListener('click', function () {
+        if (blSaving) return;
+        var plan = document.getElementById('blPlan').value;
+        var dateStr = document.getElementById('blPaidUntil').value;
+        var link = String(document.getElementById('blLink').value || '').trim();
+        if (link && !/^https:\/\//i.test(link)) {
+            showToast(t('The payment link must start with https://', '결제 링크는 https:// 로 시작해야 합니다'), 'error');
+            return;
+        }
+        var upd = { plan: plan || null, paymentLink: link || null };
+        if (dateStr) {
+            var d = new Date(dateStr + 'T00:00:00');
+            if (isNaN(d.getTime())) { showToast(t('Check the date.', '날짜를 확인해 주세요.'), 'error'); return; }
+            upd.paidUntil = firebase.firestore.Timestamp.fromDate(d);
+        } else {
+            upd.paidUntil = null;
+        }
+        blSaving = true; saveBtn.disabled = true;
+        db.collection('brands').doc(docId).update(upd).then(function () {
+            blSaving = false; saveBtn.disabled = false;
+            if (typeof logAdmin === 'function') {
+                logAdmin({ action: 'brand.billing', target: { col: 'brands', id: docId, label: b.brandName || '' },
+                           from: '', to: plan || '(none)', note: dateStr || '' });
+            }
+            showToast(t('Billing saved', '청구 정보를 저장했습니다'), 'success');
+            closeModal(); loadBrands();
+        }).catch(function (err) {
+            blSaving = false; saveBtn.disabled = false;
+            console.error('[billing] 저장 실패', err);
+            showToast(t('Could not save: ', '저장하지 못했습니다: ') + ((err && err.message) || ''), 'error');
+        });
+    });
+
+    /* 메일 — 보낸 시각을 **같은 묶음**으로 남긴다. 따로 쓰면 메일은 갔는데
+       기록이 없는 상태가 생기고, 어드민이 또 보낸다. */
+    function send(kind, btn, stampField) {
+        return function () {
+            if (blSaving) return;
+            var to = String(b.email || '').trim();
+            if (!(to.length > 5 && to.indexOf('@') > 0)) {
+                showToast(t('No usable e-mail for this brand.', '이 브랜드에 쓸 수 있는 이메일이 없습니다.'), 'warn');
+                return;
+            }
+            var r = fpBilling(b, new Date());
+            var link = String((document.getElementById('blLink') || {}).value || b.paymentLink || '').trim();
+            blSaving = true; btn.disabled = true;
+            var ref = db.collection('brands').doc(docId);
+            var batch = db.batch();
+            batch.set(db.collection('mail').doc(), {
+                createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+                to: to,
+                message: { subject: bl_subject(kind, b), text: bl_body(kind, b, r, link) }
+            });
+            var stamp = {}; stamp[stampField] = firebase.firestore.FieldValue.serverTimestamp();
+            batch.update(ref, stamp);
+            batch.commit().then(function () {
+                blSaving = false;
+                if (typeof logAdmin === 'function') {
+                    logAdmin({ action: 'brand.billing.mail', target: { col: 'brands', id: docId, label: b.brandName || '' },
+                               from: '', to: kind, note: r.until ? fpDateText(r.until) : '' });
+                }
+                showToast(kind === 'notice'
+                    ? t('30-day notice sent', '30일 전 공지를 보냈습니다')
+                    : t('Payment request sent', '결제 안내를 보냈습니다'), 'success');
+                closeModal(); loadBrands();
+            }).catch(function (err) {
+                blSaving = false; btn.disabled = false;
+                console.error('[billing] 메일 실패', err);
+                showToast(t('Could not send: ', '보내지 못했습니다: ') + ((err && err.message) || ''), 'error');
+            });
+        };
+    }
+    if (noticeBtn && !noticeBtn.disabled) noticeBtn.addEventListener('click', send('notice', noticeBtn, 'billingNoticeAt'));
+    if (expBtn && !expBtn.disabled) expBtn.addEventListener('click', send('due', expBtn, 'billingExpiredAt'));
+}
+
+/* A-750: 목록에서 청구 상태를 바로 보인다 — 상세를 열지 않아도 누가 미납인지
+   알 수 있어야 한다. 승인된 브랜드만. `fpBilling` 한 곳에서 계산한다. */
+function brandBillingTag(b) {
+    if (b.status !== 'approved' || typeof fpBilling !== 'function') return '';
+    var r = fpBilling(b, new Date());
+    if (r.state === 'due') {
+        return ' <span class="adm-badge" style="background:#8a2b2b;color:#fff;" title="'
+            + escapeAttr(t('Payment due since ', '미납 시작 ') + (r.until ? fpDateText(r.until) : ''))
+            + '">' + escapeHtml(t('due', '미납')) + '</span>';
+    }
+    if (r.state === 'free-notice' || r.state === 'paid-notice') {
+        return ' <span class="adm-badge" style="background:#b45309;color:#fff;" title="'
+            + escapeAttr(b.billingNoticeAt ? t('Notice already sent.', '공지를 이미 보냈습니다.')
+                                           : t('30-day notice not sent yet.', '30일 전 공지를 아직 안 보냈습니다.'))
+            + '">' + escapeHtml(t('D-', 'D-') + r.days) + (b.billingNoticeAt ? '' : escapeHtml(t(' !', ' !'))) + '</span>';
+    }
+    if (r.state === 'paid') {
+        return ' <span class="adm-badge" style="background:#047857;color:#fff;">' + escapeHtml(t('paid', '결제됨')) + '</span>';
+    }
+    return '';
 }
 
 // ── 상세 모달용 액션 버튼 ──

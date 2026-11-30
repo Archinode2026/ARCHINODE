@@ -920,7 +920,7 @@ h1, h2, .section-card h2 {
 <!-- A-728: 1181행이 fpLabelFor 를 쓰는데 이 태그가 2512행에 있었다.
      지금은 비동기 콜백 덕에 우연히 맞지만, 호출을 동기로 바꾸는 날 깨진다.
      쓰는 자리보다 **앞**에 둔다 — 순서를 운에 맡기지 않는다. -->
-<script src="../free-period.js?v=20261126"></script>
+<script src="../free-period.js?v=20261130"></script>
 <script>
 let currentUser = null;
 let brandDataUid = null;   // brandData 를 '어느 계정으로' 불러왔는지 (R-031 = A-213)
@@ -1190,8 +1190,43 @@ function populateDashboard() {
                 「문의해 주세요」라고 **행동을 요구하는 줄**인데 아무 일 없는 줄과 같은 색이었다. */
             fpHost.style.color = (fpL.state === 'expired' || fpL.state === 'unknown') ? '#991b1b' : '#5d564c';
             fpHost.hidden = false;
+
+            /* ★ A-750(2026-11-30): **브랜드도 알아야 한다.** 승리님 결정으로 요금을
+               받기 시작하는데(A-745), 청구 상태를 어드민만 보면 그건 공지가 아니다 —
+               약관 제5조 3항은 「유료 전환 시 최소 30일 전 **사전 공지**」를 약속한다.
+               메일은 어드민이 보내지만, 포털에 들어온 브랜드는 **여기서도** 봐야 한다.
+               ★ 「다음 할 일」을 말한다 — 만료가 빨간 글자 한 줄로만 끝나던 것이
+                 B64-1 의 핵심 지적이었다(바로 옆 `unknown` 은 「문의해 주세요」라고
+                 행동을 요구하는데 정작 돈이 걸린 쪽은 침묵했다).
+               ★ 여전히 **아무것도 막지 않는다**(A-726) — 그 사실도 적는다. */
+            if (typeof fpBillingLabel === 'function') {
+                var bl = fpBillingLabel(brandData, new Date());
+                if (bl.state === 'free-notice' || bl.state === 'paid-notice' || bl.state === 'due') {
+                    var blEn = bl.en + (brandData.paymentLink ? '' : '')
+                             + ' — your page stays online; write to office@archinode.org to arrange payment.';
+                    var blKo = bl.ko + ' — 브랜드 페이지는 그대로 공개됩니다. 결제는 office@archinode.org 로 문의해 주세요.';
+                    var blHost = document.createElement('p');
+                    blHost.id = 'billingNote';
+                    blHost.style.cssText = 'margin:6px 0 0;font-size:0.85rem;font-weight:600;color:'
+                        + (bl.state === 'due' ? '#991b1b' : '#b45309') + ';';
+                    blHost.setAttribute('data-en', blEn);
+                    blHost.setAttribute('data-ko', blKo);
+                    blHost.textContent = (document.documentElement.lang === 'ko') ? blKo : blEn;
+                    fpHost.parentNode.insertBefore(blHost, fpHost.nextSibling);
+                    if (brandData.paymentLink && /^https:\/\//i.test(brandData.paymentLink)) {
+                        var a = document.createElement('a');
+                        a.href = brandData.paymentLink;
+                        a.target = '_blank'; a.rel = 'noopener noreferrer';
+                        a.style.cssText = 'display:inline-block;margin-top:6px;font-size:0.85rem;';
+                        a.setAttribute('data-en', 'Pay now'); a.setAttribute('data-ko', '결제하기');
+                        a.textContent = (document.documentElement.lang === 'ko') ? '결제하기' : 'Pay now';
+                        blHost.appendChild(document.createElement('br'));
+                        blHost.appendChild(a);
+                    }
+                }
+            }
         }
-    } catch (e) { console.warn('[portal] 무료 기간 표시 실패', e); }
+    } catch (e) { console.warn('[portal] 무료 기간·청구 표시 실패', e); }
 
     // Status banner — suspended/rejected만 노출
     const banner = document.getElementById('statusBanner');

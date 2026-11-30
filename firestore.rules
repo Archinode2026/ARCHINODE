@@ -234,10 +234,21 @@ service cloud.firestore {
       //   - 본인: status·createdAt·brandName·approvedAt·statusReason·statusChangedAt·statusChangedBy·history 변경 금지
       allow update: if (isAdmin()
                        && request.resource.data.status in ['pending','approved','suspended','rejected'])
+                    /* ★ A-750(2026-11-30): 청구 칸 다섯을 **보호 목록에 넣는다.**
+                       승리님 결정으로 입점 요금을 받기 시작한다(A-745). 그러면
+                       `plan`·`paidUntil`·`paymentLink`·`billingNoticeAt`·`billingExpiredAt`
+                       이 **돈이 걸린 칸**이 된다 — A-726 이 `approvedAt` 에서 배운 그대로다
+                       (「아무 뜻 없던 필드가 기준이 되는 순간 돈이 걸린 자리가 됐다」).
+                       넣지 않으면 브랜드가 자기 `paidUntil` 을 2030년으로 고칠 수 있다.
+                       `notChangingAny` 는 `diff().affectedKeys()` 를 보므로 **없던 칸을
+                       새로 넣는 것까지** 막는다 — A-742 가 create 쪽에서 당한 일이
+                       update 쪽에서는 이것으로 막힌다. */
                     || (isOwner(brandId)
                         && notChangingAny(['status', 'createdAt', 'brandName', 'approvedAt',
                                            'statusReason', 'statusChangedAt', 'statusChangedBy',
-                                           'history']))   // history 는 어드민만(2026-09-12 블랙 지적)
+                                           'history',
+                                           'plan', 'paidUntil', 'paymentLink',
+                                           'billingNoticeAt', 'billingExpiredAt']))   // history 는 어드민만(2026-09-12 블랙 지적)
                     || isLikeToggle(brandId, 'likedBrands');   // 2026-11-03 A-144
 
       // 삭제: 어드민만

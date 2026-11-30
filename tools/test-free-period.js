@@ -153,6 +153,68 @@ const fpCode = fpSrc.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '
 eq((fpCode.match(/FP_MONTHS/g) || []).length >= 2, 'true', '계산이 FP_MONTHS 를 쓴다(숫자를 박지 않는다)');
 ok(!/getMonth\(\)\s*\+\s*3\b/.test(fpCode), '3 을 코드에 직접 박지 않았다');
 
+/* ── 11. 청구 (A-750) ──────────────────────────────────────────
+   「언제까지 무료인지」와 「언제부터 유료인지」는 이어진 하나의 선이다.
+   경계에서 답이 갈리면 어드민과 브랜드가 다른 날짜를 본다. */
+const BD = (y, m, d) => new Date(y, m - 1, d);
+const B = (o) => Object.assign({}, o);
+
+/* 승인 2026-09-01 → 무료는 2026-12-01 까지 */
+const ap = BD(2026, 9, 1);
+
+eq(fp.fpBilling({}, BD(2026, 11, 30)).state, 'none', '승인일·결제 둘 다 없으면 none');
+eq(fp.fpBilling(B({ approvedAt: ap }), BD(2026, 10, 1)).state, 'free', '무료 중 · 30일보다 많이 남음 → free');
+eq(fp.fpBilling(B({ approvedAt: ap }), BD(2026, 11, 20)).state, 'free-notice', '무료 끝까지 30일 이내 → free-notice');
+eq(fp.fpBilling(B({ approvedAt: ap }), BD(2026, 11, 1)).state, 'free-notice', '정확히 30일 남음도 free-notice');
+eq(fp.fpBilling(B({ approvedAt: ap }), BD(2026, 10, 31)).state, 'free', '31일 남으면 아직 free');
+eq(fp.fpBilling(B({ approvedAt: ap }), BD(2026, 12, 2)).state, 'due', '무료가 지났고 결제 없으면 due');
+
+/* 결제가 무료기간보다 뒤까지 덮으면 결제 쪽이 기준 */
+eq(fp.fpBilling(B({ approvedAt: ap, paidUntil: BD(2027, 6, 1) }), BD(2026, 12, 2)).state, 'paid',
+   '결제가 덮으면 paid');
+eq(fp.fpBilling(B({ approvedAt: ap, paidUntil: BD(2027, 6, 1) }), BD(2027, 5, 20)).state, 'paid-notice',
+   '결제 끝까지 30일 이내 → paid-notice');
+eq(fp.fpBilling(B({ approvedAt: ap, paidUntil: BD(2027, 6, 1) }), BD(2027, 6, 2)).state, 'due',
+   '결제도 지나면 due');
+/* 결제가 무료기간보다 **앞**이면 무료 쪽이 기준 — 뒤로 가지 않는다 */
+eq(fp.fpBilling(B({ approvedAt: ap, paidUntil: BD(2026, 10, 1) }), BD(2026, 11, 1)).state, 'free-notice',
+   '결제가 무료기간보다 앞이면 무료 쪽이 기준');
+/* 승인 없이 결제만 있는 경우(수동 등록) */
+eq(fp.fpBilling(B({ paidUntil: BD(2027, 6, 1) }), BD(2026, 12, 2)).state, 'paid', '승인일 없고 결제만 있어도 paid');
+
+/* 못 읽는 값은 안전한 쪽으로 — 날짜를 지어내지 않는다 */
+eq(fp.fpBilling(B({ approvedAt: ap, paidUntil: '아무거나' }), BD(2026, 12, 2)).state, 'due',
+   '못 읽는 paidUntil 은 없는 것으로 본다');
+eq(fp.fpBilling(B({ approvedAt: '아무거나' }), BD(2026, 12, 2)).state, 'none',
+   '못 읽는 approvedAt 은 none');
+
+/* 공지 보냈는지가 **문구에 드러나야** 한다 */
+ok(/공지 안 보냄/.test(fp.fpBillingLabel(B({ approvedAt: ap }), BD(2026, 11, 20)).ko),
+   '공지 안 보냈으면 문구가 그렇게 말한다');
+ok(/공지 보냄/.test(fp.fpBillingLabel(B({ approvedAt: ap, billingNoticeAt: BD(2026, 11, 15) }), BD(2026, 11, 20)).ko),
+   '공지 보냈으면 문구가 그렇게 말한다');
+
+/* 날 세기는 **날짜만** 본다 — 시·분이 섞이면 접속 시각에 답이 갈린다 */
+eq(fp.fpDayDiff(BD(2026, 12, 1), new Date(2026, 10, 30, 23, 59)), 1, '하루 차이는 시각과 무관하게 1');
+eq(fp.fpDayDiff(BD(2026, 12, 1), new Date(2026, 11, 1, 0, 1)), 0, '같은 날은 0');
+
+/* 가격 문구는 한 곳에만 */
+const fpCode2 = fpCode;
+ok(/FP_PRICE/.test(fpCode2), '가격 문구가 상수로 있다');
+ok(!/EUR 10 \/ month['"][\s\S]{0,400}EUR 10 \/ month/.test(fpCode2), '가격 문구를 두 번 박지 않았다');
+
+/* 두 언어 짝이 빠지지 않았다 */
+['none','free','free-notice','paid','paid-notice','due'].forEach(function (st) {
+    const sample = st === 'none' ? {} : B({ approvedAt: ap, paidUntil: (st.indexOf('paid') === 0 ? BD(2027, 6, 1) : null) });
+    const when = st === 'due' ? BD(2028, 1, 1)
+               : st === 'paid-notice' ? BD(2027, 5, 20)
+               : st === 'free-notice' ? BD(2026, 11, 20)
+               : st === 'paid' ? BD(2026, 12, 2)
+               : st === 'free' ? BD(2026, 10, 1) : BD(2026, 11, 30);
+    const L = fp.fpBillingLabel(sample, when);
+    ok(!!L.en && !!L.ko, st + ' 문구에 두 언어가 다 있다');
+});
+
 console.log(fail === 0
     ? '통과: ' + pass + '건 전부'
     : '◀ ' + fail + '건 실패 / ' + (pass + fail) + '건');

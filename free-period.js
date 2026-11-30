@@ -112,9 +112,117 @@ function fpLabelFor(status, approvedAt, now) {
     return fpLabel(st);
 }
 
-/* 시험에서도 쓰도록 */
+/* A-750: 내보내기를 **파일 맨 끝으로** 옮겼다. 전에는 가운데 있었는데, 뒤에
+   함수를 더하면 **그 함수가 내보내기에 안 담긴다** — 시험이 `fpBilling is not a
+   function` 으로 멈춰서 알았다. 끝에 두면 앞으로 더하는 것이 자동으로 담긴다. */
+
+/* ═══════════════════════════════════════════════════════════════════
+   청구 (A-750, 2026-11-30) — 승리님 결정: **입점 요금을 받기 시작한다**
+
+   무료 기간이 끝난 뒤가 비어 있었다(A-745 · 브론즈 64차 B64-1):
+   받는 길이 코드에 0곳이고, 만료를 알리는 메일도 0곳이고, 약관 제5조 3항이
+   약속한 「유료 전환 시 **최소 30일 전 사전 공지**」를 하는 코드도 0곳이었다.
+
+   ★ 결제는 **PayPal 결제 링크**다(승리님 결정 2026-11-30 · A-501 선례).
+     사이트에 SDK 를 붙이지 않는다 — 어드민이 PayPal 에서 링크를 만들어
+     `paymentLink` 에 붙여 넣고, 그 링크가 메일로 나간다. 한국 사업자는
+     Stripe 에 가입할 수 없다(`archi-diary/2026-05-14.md` · A-731).
+
+   ★ **아무것도 막지 않는다.** A-726 의 승리님 결정이 그대로 유효하다 —
+     「표시만 하고 연락은 사람이 한다. 결제 시스템이 없는데 화면이 먼저
+     막으면 멀쩡한 브랜드가 잠긴다.」 지금은 결제 경로가 생겼지만, 자동
+     차단은 여전히 넣지 않는다. 미납을 어떻게 할지는 따로 정할 일이다.
+
+   ★ 왜 여기인가: 무료 기간과 **같은 파일**이어야 한다. 「언제까지 무료인지」와
+     「언제부터 유료인지」가 이어진 하나의 선인데 두 파일이 각자 세면 언젠가
+     경계에서 다른 답을 낸다 — 이 저장소가 여섯 번 겪은 사본 어긋남이다.
+
+   칸 (전부 어드민만 쓴다 — `firestore.rules` 의 `notChangingAny` 가 막는다):
+     plan              'monthly' | 'yearly' | null
+     paidUntil         Timestamp — 이 날까지 결제됨
+     paymentLink       어드민이 PayPal 에서 만든 링크
+     billingNoticeAt   30일 전 사전 공지를 보낸 시각(두 번 보내지 않게)
+     billingExpiredAt  만료 안내를 보낸 시각
+   ═══════════════════════════════════════════════════════════════════ */
+
+var FP_NOTICE_DAYS = 30;        /* 약관 제5조 3항 — 최소 30일 전 사전 공지 */
+var FP_PRICE = { monthly: 'EUR 10 / month', yearly: 'EUR 100 / year' };
+var FP_PRICE_KO = { monthly: '월 EUR 10', yearly: '연 EUR 100' };
+
+/* 하루를 날 수로. 시각을 버리고 **날짜만** 센다 — 시·분이 섞이면
+   「오늘이 만료일인가」가 접속 시각에 따라 갈린다. */
+function fpDayDiff(a, b) {
+    var x = fpToDate(a), y = fpToDate(b);
+    if (!x || !y) return null;
+    var ax = Date.UTC(x.getFullYear(), x.getMonth(), x.getDate());
+    var by = Date.UTC(y.getFullYear(), y.getMonth(), y.getDate());
+    return Math.round((ax - by) / 86400000);
+}
+
+/* 청구 상태. brand 문서 하나를 받아 **무료기간과 결제를 이어서** 판정한다.
+   state:
+     'none'          승인된 적 없다 — 청구할 것이 없다
+     'free'          무료 기간 중이고, 끝나기까지 30일보다 많이 남았다
+     'free-notice'   무료 기간 중인데 **30일 이내**로 끝난다 → 사전 공지할 때다
+     'paid'          결제되어 있고 `paidUntil` 이 아직 안 지났다
+     'paid-notice'   결제 기간이 **30일 이내**로 끝난다 → 갱신 안내할 때다
+     'due'           무료기간·결제기간이 모두 지났다 → 받을 때다
+   until      기준이 되는 끝 날짜(Date)
+   days       그 날까지 남은 날(지났으면 음수)
+   noticeSent 사전 공지를 이미 보냈나
+*/
+function fpBilling(brand, now) {
+    var b = brand || {};
+    var t = fpToDate(now) || new Date();
+    var paidUntil = fpToDate(b.paidUntil);
+
+    /* 결제가 무료기간보다 뒤까지 덮으면 결제 쪽이 기준이다 */
+    var free = fpStatus(b.approvedAt, t);
+    if (free.state === 'none' && !paidUntil) {
+        return { state: 'none', until: null, days: null, noticeSent: false };
+    }
+    var freeUntil = free.until;
+    var usePaid = !!(paidUntil && (!freeUntil || paidUntil.getTime() > freeUntil.getTime()));
+    var until = usePaid ? paidUntil : freeUntil;
+    if (!until) return { state: 'none', until: null, days: null, noticeSent: false };
+
+    var days = fpDayDiff(until, t);
+    var noticeSent = !!fpToDate(b.billingNoticeAt);
+    if (days < 0) {
+        return { state: 'due', until: until, days: days, noticeSent: noticeSent };
+    }
+    if (days <= FP_NOTICE_DAYS) {
+        return { state: usePaid ? 'paid-notice' : 'free-notice', until: until, days: days, noticeSent: noticeSent };
+    }
+    return { state: usePaid ? 'paid' : 'free', until: until, days: days, noticeSent: noticeSent };
+}
+
+/* 화면 문구 — {en, ko, state} (A-492 두 언어 규약) */
+function fpBillingLabel(brand, now) {
+    var r = fpBilling(brand, now);
+    var d = fpDateText(r.until);
+    if (r.state === 'none')  return { state: r.state, en: 'Not billable yet',       ko: '청구 대상 아님' };
+    if (r.state === 'free')  return { state: r.state, en: 'Free until ' + d,         ko: d + ' 까지 무료' };
+    if (r.state === 'paid')  return { state: r.state, en: 'Paid until ' + d,         ko: d + ' 까지 결제됨' };
+    if (r.state === 'due')   return { state: r.state, en: 'Payment due since ' + d,  ko: d + ' 부터 미납' };
+    /* 사전 공지할 때 — 보냈는지까지 문구에 담는다. 안 담으면 어드민이
+       보냈는지 모르고 또 보낸다(B64-11 이 배운 「담은 것은 읽어야 한다」). */
+    var head = (r.state === 'paid-notice')
+        ? { en: 'Renewal in ' + r.days + ' days (' + d + ')', ko: '갱신까지 ' + r.days + '일 (' + d + ')' }
+        : { en: 'Paid period starts in ' + r.days + ' days (' + d + ')', ko: '유료 전환까지 ' + r.days + '일 (' + d + ')' };
+    var tail = r.noticeSent
+        ? { en: ' — notice sent', ko: ' — 공지 보냄' }
+        : { en: ' — notice NOT sent', ko: ' — 공지 안 보냄' };
+    return { state: r.state, en: head.en + tail.en, ko: head.ko + tail.ko };
+}
+
+/* 시험에서도 쓰도록 — ★ 이 블록은 **파일 맨 끝**에 있어야 한다(위 A-750 주석 참조). */
 if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { FP_MONTHS: FP_MONTHS, fpToDate: fpToDate, fpFreeUntil: fpFreeUntil,
-                       fpStatus: fpStatus, fpDateText: fpDateText, fpLabel: fpLabel,
-                       fpLabelFor: fpLabelFor };
+    module.exports = {
+        FP_MONTHS: FP_MONTHS, FP_NOTICE_DAYS: FP_NOTICE_DAYS,
+        FP_PRICE: FP_PRICE, FP_PRICE_KO: FP_PRICE_KO,
+        fpToDate: fpToDate, fpFreeUntil: fpFreeUntil, fpStatus: fpStatus,
+        fpDateText: fpDateText, fpLabel: fpLabel, fpLabelFor: fpLabelFor,
+        fpDayDiff: fpDayDiff, fpBilling: fpBilling, fpBillingLabel: fpBillingLabel
+    };
 }
