@@ -383,7 +383,14 @@ h1, h2, .adm-reg-body h1, .adm-reg-body h2, .adm-reg-body h3 {
                   text-decoration: none; transition: all 0.3s; }
 .adm-denied-btn:hover { border-color: var(--accent); background: var(--beige); }
 .adm-denied-btn-main { background: var(--navy-gold); border-color: var(--navy-gold); color: var(--black); }   /* 금색 위 어두운 글자 5.72 */
-.adm-denied-btn-main:hover { background: var(--accent); border-color: var(--accent); color: var(--white); }   /* #a07c4a 위 흰 글자 4.74 */
+/* ★ A-768(브론즈 68차 B68-1): 전에는 `var(--accent)`(#a07c4a) 였고 주석이
+   **「4.74」라고 적고 있었다 — 실제로 재면 3.71 이다.** 틀린 수가 주석에 박혀
+   있어서 아무도 다시 안 쟀다. A-764 가 같은 짝(금색 배경 + 흰 글자) 9곳을
+   고쳤는데 **이 한 줄이 빠졌다**: 이 화면은 `admin-core.js` 가 **런타임에**
+   그리는 「접근 거부」 화면이라, 쪽을 열어 재는 브라우저 쓸기가 **닿지 못한다.**
+   즉 A-764 의 「전수 9곳」은 CSS 안의 꼴 개수가 아니라 **브라우저가 닿은 자리**의
+   개수였다. ☆ 배운 것: **「전수」라고 적을 때는 무엇을 전수로 셌는지 적는다.** */
+.adm-denied-btn-main:hover { background: var(--accent-hover); border-color: var(--accent-hover); color: var(--white); }   /* #8a6a3d 위 흰 글자 4.83 — 실측 */
 @media (max-width: 480px) {
   .adm-denied { padding: 64px 20px; }
   .adm-denied-actions { flex-direction: column; }

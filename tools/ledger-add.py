@@ -33,6 +33,11 @@ def main():
         print('실패: stdin 이 JSON 이 아니다 — %s' % e)
         return 1
 
+    row_opts = {}
+    for k in list(row):
+        if k.startswith('allow_'):
+            row_opts[k] = row.pop(k)
+
     text = io.open(LEDGER, encoding='utf-8').read()
     lines = text.split('\n')
     heads = [l for l in lines if l.startswith('| 번호 |')]
@@ -49,6 +54,32 @@ def main():
         if extra:
             print('실패: 머리글에 없는 칸 %d개 — %s' % (len(extra), ', '.join(extra)))
         print('   머리글의 칸 %d개: %s' % (len(cols), ' | '.join(cols)))
+        return 1
+
+    # ★ B68-10(브론즈 68차): escape 와 못이 **같은 가정**을 공유해서, 값이 진짜로
+    #   `\|`(역슬래시+파이프)를 담으면 둘 다 조용히 지나간다 — 57행의 `(?<!\\)` 가
+    #   건너뛰고 자기검사도 같은 정규식으로 쪼개므로 「13 필드」를 세고 통과시킨다.
+    #   결과는 표가 깨지는 것이 아니라 **값의 왜곡**이다: GFM 이 표 칸의 `\|` 를
+    #   「탈출한 파이프」로 읽어 `|` 로 그린다. 그래서 `&\|amp;` 라고 적으면 화면에
+    #   `&|amp;` 가 뜬다 — A-761 줄에서 **실제로 여섯 곳이 그렇게 깨졌다**(B68-9).
+    #   아이러니하게 그 줄의 주제가 「엔티티가 조용히 바뀌면 안 된다」였다.
+    #   ☆ 정규식을 적는 자리(`grep 'a\|b'`)는 진짜로 필요하다 — 그래서 막지 않고
+    #     **보여 주고 옵트인**을 요구한다. 「경고를 찍고 넘어가면 아무도 안 읽는다」
+    #     (A-382·A-733 의 교훈)이므로 기본값은 **실패**다.
+    suspicious = []
+    for c in cols:
+        raw_v = str(row[c])
+        for m in re.finditer(r'.{0,24}\\\|.{0,24}', raw_v):
+            suspicious.append('%s: …%s…' % (c, m.group(0)))
+    if suspicious and not row_opts.get('allow_escaped_pipe'):
+        print('실패: 값 안에 `\\|`(역슬래시+파이프)가 %d곳 있다. GFM 은 그것을 `|` 로 '
+              '그리므로 **적은 글자와 다른 것이 보인다**(B68-9 에서 실제로 깨졌다):'
+              % len(suspicious))
+        for x in suspicious[:8]:
+            print('  ' + x)
+        print('  → 엔티티를 보이려면 역따옴표 안에서 `&amp;` 처럼 적어라(코드 칸은 '
+              '엔티티를 글자로 그린다). 정규식을 적는 것이 **맞다면** JSON 에 '
+              '`"allow_escaped_pipe": true` 를 더해라.')
         return 1
 
     vals = []

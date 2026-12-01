@@ -26,6 +26,21 @@ import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# ★ A-768(브론즈 68차 B68-4): 전에는 **포털 한 파일만** 봤다. 그래서 A-762 가
+#   포털에만 `maxlength` 를 넣고 **공개 신청서는 그대로 뒀다** — 그런데 A-762 가
+#   같은 커밋에서 `internal/contact` 에 `phone <= 50` 을 **새로 만들었다.**
+#   즉 그 상한을 넘기는 전화번호를 적은 유럽 브랜드는 신청이 거부되고,
+#   A-699 가 적은 덫에 그대로 빠진다: Auth 계정이 **먼저** 만들어지고 → Firestore
+#   쓰기가 막혀 성공 화면에 못 가고 → **임시 비밀번호를 한 번도 못 보고** →
+#   다시 누르면 `email-already-in-use` → **고아 계정만 남고 영구히 막힌다.**
+#   ☆ 울타리를 치면서 **그 울타리에 닿는 폼을 같이 보지 않았다.** A-546 의
+#     「틈을 하나 메울 때 같은 모양의 틈이 어디 또 있는지 같이 센다」 그대로다.
+FORMS = [
+    'brand-portal/dashboard.html',
+    'list-your-brand.html',        # 유럽 브랜드가 들어오는 **유일한 문**(A-699)
+    'sourcing-inquiry.html',
+    'request-consultation.html',
+]
 PORTAL = os.path.join(ROOT, 'brand-portal', 'dashboard.html')
 RULES = os.path.join(ROOT, 'firestore.rules')
 
@@ -38,6 +53,26 @@ ARRAY_ONLY = {
 }
 
 
+def _func_body(rules, name):
+    """규칙 안 `function <name>() { … }` 의 몸통 — **짝 맞는 중괄호까지**
+
+    이름이 아니라 꼴을 앵커로 쓴다. 다음 함수의 이름을 끝 앵커로 박으면
+    그 함수의 이름이 바뀔 때 조용히 끊긴다(A-767 에서 실제로 끊겼다).
+    """
+    m = re.search(r'function\s+' + re.escape(name) + r'\s*\([^)]*\)\s*\{', rules)
+    if not m:
+        return ''
+    depth, i = 0, m.end() - 1
+    for j in range(i, len(rules)):
+        if rules[j] == '{':
+            depth += 1
+        elif rules[j] == '}':
+            depth -= 1
+            if depth == 0:
+                return rules[m.end():j]
+    return ''
+
+
 def rule_caps(rules):
     caps = {}
     for m in re.finditer(r"bCap\('([A-Za-z0-9_]+)',\s*(\d+)\)", rules):
@@ -45,28 +80,21 @@ def rule_caps(rules):
     for m in re.finditer(r"get\('koreanDealer', \{\}\)\.get\('([A-Za-z0-9_]+)', ''\)"
                          r"\.size\(\) <= (\d+)", rules):
         caps['koreanDealer.' + m.group(1)] = int(m.group(2))
-    try:
-        blk = rules[rules.index('function bcCapsOk'):rules.index('function bcOwnerFieldsOk')]
-    except ValueError:
-        blk = ''
+    # ★ A-767: 전에는 끝 앵커로 **다음 함수의 이름**(`function bcOwnerFieldsOk`)을
+    #   박아 뒀다. 그 함수를 `bcChangedOk` 로 바꾸자 슬라이스가 끊겨 상한을 0개로
+    #   읽고 **멀쩡한 폼을 결함으로** 보고했다. 이름이 아니라 **꼴**을 앵커로 쓴다 —
+    #   「이 함수의 `}` 까지」. ☆ 울어 준 것은 고맙다: 이름을 바꾼 순간 알았다.
+    blk = _func_body(rules, 'bcCapsOk')
     for m in re.finditer(r"get\('([A-Za-z0-9_]+)', ''\)\.size\(\) <= (\d+)", blk):
         caps['contact.' + m.group(1)] = int(m.group(2))
     # ★ A-765: `products` 쪽 — 포털 제품 폼. `pCap('name', 200)` 꼴이다.
     #   전에는 `prodName`·`prodDesc` 같은 칸이 「규칙에 상한이 없는 칸」으로 조용히
     #   빠졌다 — 그때는 **정말 없었다**(A-765 가 넣었다). 이제 맞춰 본다.
-    try:
-        pb = rules[rules.index('function productFieldsWithinLimits'):]
-        pb = pb[:pb.index('\n      }')]
-    except ValueError:
-        pb = ''
+    pb = _func_body(rules, 'productFieldsWithinLimits')
     for m in re.finditer(r"pCap\('([A-Za-z0-9_]+)',\s*(\d+)\)", pb):
         caps['product.' + m.group(1)] = int(m.group(2))
     # `leads` 쪽 — 포털 인박스가 `brandNote` 를 쓴다
-    try:
-        lb = rules[rules.index('function leadFieldsWithinLimits'):]
-        lb = lb[:lb.index('\n    }')]
-    except ValueError:
-        lb = ''
+    lb = _func_body(rules, 'leadFieldsWithinLimits')
     for m in re.finditer(r"get\('([A-Za-z0-9_]+)', ''\)\.size\(\) <= (\d+)", lb):
         caps['lead.' + m.group(1)] = int(m.group(2))
     # ★ `<` 꼴도 읽는다 — `subject.size() < 200` 은 **상한 199** 다. 처음엔 `<=` 만
@@ -85,6 +113,10 @@ ID_TO_FIELD = {
     'inboxNote': 'lead.brandNote',       # 포털 인박스가 배정 건에 적는 메모
     'supSubject': 'direct.subject',      # 1:1 문의 — `inquiries` 의 subject
     'supBody': 'direct.body',            # 1:1 문의 — `inquiries` 의 body
+    # A-768: 소싱 폼은 id 에 `src` 접두사를 붙인다 — `leads` 의 칸 이름과 다르다
+    'srcName': 'direct.name', 'srcCompany': 'lead.company',
+    'srcEmail': 'direct.email', 'srcPhone': 'lead.phone',
+    'srcMessage': 'direct.message',
 }
 
 
@@ -108,13 +140,23 @@ def cap_for(input_id, caps):
         k = n[6].lower() + n[7:]
         return caps.get('koreanDealer.' + k)
     k = n[0].lower() + n[1:] if n else ''
-    return caps.get(k) or caps.get('contact.' + k)
+    # ★ A-768: 마지막으로 **직접 꼴**(`request.resource.data.X.size() <= N`)도 본다.
+    #   `consultations`·`leads` 는 그 꼴을 쓰고, 그 폼들의 id 가 칸 이름과 같다.
+    #   ☆ 대가: `direct.*` 는 **규칙 파일 전체**에서 모으고 같은 이름이 여러 절에
+    #     있으면 **가장 작은 값**을 쓴다. 그래서 어떤 절의 상한이 더 느슨하면 이
+    #     검사가 **더 조이게** 요구한다 — 폼을 조이는 쪽이라 안전한 방향이다.
+    #     느슨하게 요구하는 일(브라우저가 서버보다 더 허용하게)은 생기지 않는다.
+    return caps.get(k) or caps.get('contact.' + k) or caps.get('direct.' + k)
 
 
 def main():
     rules = io.open(RULES, encoding='utf-8').read()
-    html = io.open(PORTAL, encoding='utf-8').read()
     caps = rule_caps(rules)
+    html = ''
+    for rel in FORMS:
+        fp = os.path.join(ROOT, rel)
+        if os.path.exists(fp):
+            html += '\n<!-- ' + rel + ' -->\n' + io.open(fp, encoding='utf-8').read()
 
     bad, checked, exempt_ro, exempt_arr, nocap = [], 0, 0, 0, []
     for m in re.finditer(r'<(input|textarea)\b([^>]*?)>', html):
@@ -127,6 +169,9 @@ def main():
         iid = mid.group(1)
         ml = re.search(r'maxlength="(\d+)"', attrs)
 
+        if iid.startswith('hp_') or iid.startswith('src_hp') or iid == 'hp':
+            exempt_ro += 1          # 허니팟 — 손님이 채우면 안 되는 칸이다
+            continue
         if iid in ARRAY_ONLY:
             exempt_arr += 1
             want = ARRAY_ONLY[iid][0]
@@ -179,8 +224,9 @@ def main():
         print('실패: [자기검사] 맞춰 본 칸이 %d개뿐이다(최소 15). 탐지가 멈춘 것이다' % checked)
         return 1
 
-    print('포털 길이 상한 — 규칙에서 읽은 상한 %d개 · 맞춰 본 칸 %d개 · '
-          '읽기전용 면제 %d개 · 배열 면제 %d개' % (len(caps), checked, exempt_ro, exempt_arr))
+    print('폼 길이 상한 — 폼 %d개 · 규칙에서 읽은 상한 %d개 · 맞춰 본 칸 %d개 · '
+          '면제(읽기전용·허니팟) %d개 · 배열 면제 %d개'
+          % (len(FORMS), len(caps), checked, exempt_ro, exempt_arr))
     if nocap:
         print('   규칙에 상한이 없는 칸 %d개(쓰기에 안 들어가거나 상한이 아직 없다): %s'
               % (len(nocap), ', '.join(nocap)))

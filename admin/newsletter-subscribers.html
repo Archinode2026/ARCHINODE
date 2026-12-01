@@ -55,7 +55,12 @@ body { font-family: 'Inter', 'Noto Sans KR', sans-serif; background: var(--gray-
   /* ★ A-764(2026-12-01, 브라우저 검사 첫 실행): 호버가 `--accent`(#a07c4a) 였다 — 흰 글자와 **3.71:1** 로 AA(4.5) 미달이다. `--accent-hover`(#8a6a3d, 4.82)가 이미 있었는데 쓰지 않았다. A-454 가 「어두운 배경 위 금색」 짝을 만들 때 **금색 배경 위 흰 글자**는 안 봤다. */
 .btn:hover { background: var(--accent-hover); }
 .btn.secondary { background: var(--white); color: var(--black); border: 1px solid var(--gray-400); }
-.btn.secondary:hover { background: var(--gray-100); color: var(--navy-gold); }
+/* ★ A-768(브론즈 68차가 길을 열어 준 자리): 전에는 `color: var(--navy-gold)` 였다 —
+   `--navy-gold`(#c9a36a)는 **어두운 배경용** 금색이다(A-454 가 그렇게 만들었다).
+   그것을 `--gray-100`(#f4efe6) 위에 올려 **2.05:1** 이었다. 「새로 고침」 글자가
+   마우스를 올리면 거의 안 보인다. 밝은 배경용 짝은 `--accent-ink`(실측 5.39) 다 —
+   A-454 가 두 짝을 만든 까닭이 바로 이 혼동을 막으려는 것이었는데 또 섞였다. */
+.btn.secondary:hover { background: var(--gray-100); color: var(--accent-ink); }
 
 .stats-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 28px; }
 .stat-card { background: var(--white); border-radius: 10px; padding: 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.04); }
