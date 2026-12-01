@@ -154,6 +154,7 @@ with sync_playwright() as p:
     reasons = {'안보임': 0, '글자없음': 0, '예외': 0, '배경못읽음': 0}
     exc_kinds = {}
     revealed_measured = 0   # A-587: 열어서 추가로 잰 것
+    revealed_found = 0      # A-764: 그 그릇이 **이 표본에 실제로 있었나**
     skipped = 0       # A-443: 안 보임·글자 없음·시간초과로 건너뛴 수
     for f in PAGES:
         pg = ctx.new_page()
@@ -195,6 +196,7 @@ with sync_playwright() as p:
                 return els.length;
             }""", cls)
             if n_open:
+                revealed_found += n_open      # A-764: 있었다는 사실을 센다
                 pg.wait_for_timeout(250)
                 for el in pg.query_selector_all('.%s a, .%s button' % (cls, cls)):
                     try:
@@ -249,10 +251,22 @@ if exc_kinds:
     print('  예외 종류: ' + ', '.join('%s %d' % (k, v) for k, v in exc_kinds.items()))
 
 # A-587: 숨은 그릇이 있는데 열어서 잰 것이 0이면, 드러나는 링크를 또 못 잰 것이다.
-if REVEALABLE and revealed_measured == 0:
-    print('결과: 실패 — 숨었다가 드러나는 그릇 %d종을 찾았는데 그 안에서 잰 것이 0개다. '
-          '호버로 드러나는 링크를 또 못 재고 있다 (A-587).' % len(REVEALABLE))
+#
+# ★ A-764(2026-12-01, 이 검사기를 **처음 실제로 돌려** 보고 알았다): 전에는
+#   `REVEALABLE`(스타일 파일에서 뽑은 **클래스 이름**)만 보고 울었다. 그런데
+#   그 이름이 **이 표본의 쪽에 실제로 있는지**는 묻지 않았다. `auth/*` 쪽은
+#   간단한 머리글이라 `.main-nav`·`.nav-dropdown-menu`·`.search-overlay` 가
+#   **아예 없다**(실측 0곳). 그래서 auth 세 쪽만 재면 「그릇 3종을 찾았는데 안에서
+#   잰 것이 0」이라며 **멀쩡한 측정을 실패로** 만들었다.
+#   ☆ A-686 이 적은 그 꼴이다 — **「없다」를 「모른다」로 읽은 한 줄.**
+#     이름이 스타일에 있다는 것과 그 요소가 쪽에 있다는 것은 다른 말이다.
+if revealed_found and revealed_measured == 0:
+    print('결과: 실패 — 숨었다가 드러나는 그릇을 %d개 열었는데 그 안에서 잰 것이 0개다. '
+          '호버로 드러나는 링크를 또 못 재고 있다 (A-587).' % revealed_found)
     sys.exit(1)
+if REVEALABLE and revealed_found == 0:
+    print('  (이 표본에는 숨은 그릇 %d종이 **하나도 없었다** — 간단한 머리글을 쓰는 쪽들이다. '
+          '그릇이 있는 쪽을 함께 재야 그 안을 본다.)' % len(REVEALABLE))
 
 # A-587: 예외로 빠진 것이 잰 것의 20%를 넘으면 조용한 통과를 믿을 수 없다.
 if reasons['예외'] > max(20, measured * 0.2):

@@ -59,7 +59,8 @@ body { font-family: 'Inter', 'Noto Sans KR', sans-serif; background: var(--gray-
     border-radius: 999px; font-size: 0.95rem; font-weight: 600; cursor: pointer;
     transition: background 0.3s; font-family: inherit; margin-top: 8px;
 }
-.auth-btn:hover { background: var(--accent); }
+  /* ★ A-764(2026-12-01, 브라우저 검사 첫 실행): 호버가 `--accent`(#a07c4a) 였다 — 흰 글자와 **3.71:1** 로 AA(4.5) 미달이다. `--accent-hover`(#8a6a3d, 4.82)가 이미 있었는데 쓰지 않았다. A-454 가 「어두운 배경 위 금색」 짝을 만들 때 **금색 배경 위 흰 글자**는 안 봤다. */
+.auth-btn:hover { background: var(--accent-hover); }
 .auth-btn:disabled { background: var(--gray-400); cursor: not-allowed; }
 
 /* A-464(2026-11-11, 승리님 「받아」): 링크 세 줄이 각 16px 에 중심 간격 **24px** 이라

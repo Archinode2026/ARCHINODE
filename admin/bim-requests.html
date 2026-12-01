@@ -51,7 +51,8 @@ body { font-family: 'Inter', 'Noto Sans KR', sans-serif; background: var(--gray-
 .page-head .sub { font-size: 0.82rem; color: var(--ink-soft); margin-top: 4px; }
 .head-actions { display: flex; gap: 8px; align-items: center; }
 .btn { background: var(--black); color: var(--white); border: none; padding: 9px 18px; border-radius: 5px; font-size: 0.85rem; cursor: pointer; font-family: inherit; font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
-.btn:hover { background: var(--accent); }
+  /* ★ A-764(2026-12-01, 브라우저 검사 첫 실행): 호버가 `--accent`(#a07c4a) 였다 — 흰 글자와 **3.71:1** 로 AA(4.5) 미달이다. `--accent-hover`(#8a6a3d, 4.82)가 이미 있었는데 쓰지 않았다. A-454 가 「어두운 배경 위 금색」 짝을 만들 때 **금색 배경 위 흰 글자**는 안 봤다. */
+.btn:hover { background: var(--accent-hover); }
 .btn.secondary { background: var(--white); color: var(--black); border: 1px solid var(--gray-400); }
 .btn.secondary:hover { background: var(--gray-100); color: var(--navy-gold); }
 select.filter-select { padding: 8px 12px; border-radius: 5px; border: 1px solid var(--gray-300); font-size: 0.85rem; font-family: inherit; background: var(--white); }
