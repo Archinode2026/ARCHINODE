@@ -342,8 +342,61 @@ service cloud.firestore {
          담당자 연락처를 고칠 수 있어야 한다. */
       allow read, write: if isAdmin();
     }
+    /* ★★ A-762(브론즈 67차 B67-15 의 곁가지, 2026-12-01) — **울타리가 하나도 없었다.**
+
+       전에는 `allow read, write: if isAdmin() || 본인` 한 줄이었다. 즉 브랜드 본인이
+         · **아무 키나** 새로 만들 수 있고(`keys().hasOnly()` 가 없다)
+         · **아무 길이로나** 쓸 수 있었다(상한이 하나도 없다)
+       그래서 이 문서를 **1MiB 까지 불릴 수 있었다.** A-485 가 「상한이 없으면 한
+       문서를 1MiB 까지 불릴 수 있다」고 적고 공개 폼을 막았고, A-569·A-696·A-706 이
+       같은 꼴을 `mail`·구독·`inquiries` 에서 차례로 막았다. **이 자리는 아무도 안 봤다** —
+       `check-key-limits.py` 는 공개 쓰기만 보고, A-751 의 `check-brand-update-limits.py`
+       는 본문서(`brands/{id}`)만 본다. 하위 컬렉션이 **두 검사의 사이로 빠졌다.**
+
+       ☆ 열쇠 12개는 쓰는 쪽 **둘에서 기계로 뽑았다**(손으로 세면 하나 빠진다):
+         `brand-portal/dashboard.html:1514` 가 셋(`contactName`·`position`·`phone`) +
+         `updatedAt`, `list-your-brand.html:929` 가 그 셋에 `email`·`referral`·
+         `referralSource`·`agreedVendorTerms`·`agreedVendorTermsAt`·`privacyConsent`·
+         `privacyConsentAt`·`createdAt` 을 더한다.
+       ☆☆ 동의 기록(`agreedVendorTerms*`·`privacyConsent*`)은 **신청 때 한 번** 찍히는
+         값이다. 본인이 나중에 고치면 「언제 동의했나」가 흔들린다 — 그래서 포털이
+         보내는 넷(`contactName`·`position`·`phone`·`updatedAt`) **밖의 칸을 본인이
+         바꾸는 것은 막는다.** 어드민은 그대로 전부 할 수 있다.
+       ☆☆☆ `merge: true` 로 쓰므로 `request.resource.data` 는 **합쳐진 문서 전체**다
+         (A-734 가 적은 그 성질) — 그래서 `hasOnly` 는 기존 키까지 포함해 센다. */
+    function bcKeysOk() {
+      return request.resource.data.keys().hasOnly([
+        'contactName', 'position', 'phone', 'email',
+        'referral', 'referralSource',
+        'agreedVendorTerms', 'agreedVendorTermsAt',
+        'privacyConsent', 'privacyConsentAt',
+        'createdAt', 'updatedAt'
+      ]);
+    }
+    function bcCapsOk() {
+      return request.resource.data.get('contactName', '').size() <= 100
+          && request.resource.data.get('position', '').size() <= 100
+          && request.resource.data.get('phone', '').size() <= 50
+          && request.resource.data.get('email', '').size() <= 254
+          && request.resource.data.get('referral', '').size() <= 100
+          && request.resource.data.get('referralSource', '').size() <= 200;
+    }
+    /* 본인이 바꿀 수 있는 칸 — 포털이 실제로 보내는 넷만 */
+    function bcOwnerFieldsOk() {
+      return !request.resource.data.diff(resource.data).affectedKeys()
+               .hasAny(['email', 'referral', 'referralSource',
+                        'agreedVendorTerms', 'agreedVendorTermsAt',
+                        'privacyConsent', 'privacyConsentAt', 'createdAt']);
+    }
     match /brands/{brandId}/internal/contact {
-      allow read, write: if isAdmin() || (isSignedIn() && request.auth.uid == brandId);
+      allow read: if isAdmin() || (isSignedIn() && request.auth.uid == brandId);
+      allow create: if isAdmin()
+                    || (isSignedIn() && request.auth.uid == brandId
+                        && bcKeysOk() && bcCapsOk());
+      allow update: if isAdmin()
+                    || (isSignedIn() && request.auth.uid == brandId
+                        && bcKeysOk() && bcCapsOk() && bcOwnerFieldsOk());
+      allow delete: if isAdmin();
     }
 
     // ────────────────────────────────────────────────────────────────────

@@ -450,25 +450,25 @@ h1, h2, .section-card h2 {
                     </div>
                     <div class="field">
                         <label for="editWebsite" data-en="Website" data-ko="웹사이트">Website</label>
-                        <input type="url" id="editWebsite">
+                        <input type="url" id="editWebsite" maxlength="500">
                     </div>
                 </div>
                 <div class="field">
                     <label for="editDescription" data-en="Brand Description / Philosophy" data-ko="브랜드 설명 / 철학">Brand Description / Philosophy</label>
-                    <textarea id="editDescription" rows="4" placeholder="Share your brand's story, philosophy, and heritage..." data-en-placeholder="Share your brand's story, philosophy, and heritage..." data-ko-placeholder="브랜드의 이야기, 철학, 전통을 들려주세요..."></textarea>
+                    <textarea id="editDescription" rows="4" placeholder="Share your brand's story, philosophy, and heritage..." data-en-placeholder="Share your brand's story, philosophy, and heritage..." data-ko-placeholder="브랜드의 이야기, 철학, 전통을 들려주세요..." maxlength="5000"></textarea>
                 </div>
                 <div class="field">
                     <label for="editTagline" data-en="Tagline / Slogan" data-ko="태그라인 / 슬로건">Tagline / Slogan</label>
-                    <input type="text" id="editTagline" placeholder="e.g. 'Designed for life'" data-en-placeholder="e.g. 'Designed for life'" data-ko-placeholder="예: '삶을 위한 디자인'">
+                    <input type="text" id="editTagline" placeholder="e.g. 'Designed for life'" data-en-placeholder="e.g. 'Designed for life'" data-ko-placeholder="예: '삶을 위한 디자인'" maxlength="300">
                 </div>
                 <div class="field-row">
                     <div class="field">
                         <label for="editFounded" data-en="Founded Year" data-ko="설립 연도">Founded Year</label>
-                        <input type="text" id="editFounded" placeholder="e.g. 1962" data-en-placeholder="e.g. 1962" data-ko-placeholder="예: 1962">
+                        <input type="text" id="editFounded" placeholder="e.g. 1962" data-en-placeholder="e.g. 1962" data-ko-placeholder="예: 1962" maxlength="20">
                     </div>
                     <div class="field">
                         <label for="editHeadquarters" data-en="Headquarters" data-ko="본사">Headquarters</label>
-                        <input type="text" id="editHeadquarters" placeholder="e.g. Milan, Italy" data-en-placeholder="e.g. Milan, Italy" data-ko-placeholder="예: 이탈리아 밀라노">
+                        <input type="text" id="editHeadquarters" placeholder="e.g. Milan, Italy" data-en-placeholder="e.g. Milan, Italy" data-ko-placeholder="예: 이탈리아 밀라노" maxlength="200">
                     </div>
                 </div>
 
@@ -478,23 +478,23 @@ h1, h2, .section-card h2 {
 
                 <div class="field">
                     <label for="editLogoUrl" data-en="Logo Image URL" data-ko="로고 이미지 URL">Logo Image URL</label>
-                    <input type="url" id="editLogoUrl" placeholder="https://yourbrand.com/logo.png">
+                    <input type="url" id="editLogoUrl" placeholder="https://yourbrand.com/logo.png" maxlength="1500">
                 </div>
                 <div class="field">
                     <label for="editHeroImage" data-en="Hero / Banner Image URL" data-ko="히어로 · 배너 이미지 URL">Hero / Banner Image URL</label>
-                    <input type="url" id="editHeroImage" placeholder="https://yourbrand.com/hero-banner.jpg">
+                    <input type="url" id="editHeroImage" placeholder="https://yourbrand.com/hero-banner.jpg" maxlength="1500">
                 </div>
                 <div class="field">
                     <label for="editGallery1" data-en="Gallery Image 1 URL" data-ko="갤러리 이미지 1 URL">Gallery Image 1 URL</label>
-                    <input type="url" id="editGallery1" placeholder="https://yourbrand.com/gallery1.jpg">
+                    <input type="url" id="editGallery1" placeholder="https://yourbrand.com/gallery1.jpg" maxlength="1500">
                 </div>
                 <div class="field">
                     <label for="editGallery2" data-en="Gallery Image 2 URL" data-ko="갤러리 이미지 2 URL">Gallery Image 2 URL</label>
-                    <input type="url" id="editGallery2" placeholder="https://yourbrand.com/gallery2.jpg">
+                    <input type="url" id="editGallery2" placeholder="https://yourbrand.com/gallery2.jpg" maxlength="1500">
                 </div>
                 <div class="field">
                     <label for="editGallery3" data-en="Gallery Image 3 URL" data-ko="갤러리 이미지 3 URL">Gallery Image 3 URL</label>
-                    <input type="url" id="editGallery3" placeholder="https://yourbrand.com/gallery3.jpg">
+                    <input type="url" id="editGallery3" placeholder="https://yourbrand.com/gallery3.jpg" maxlength="1500">
                 </div>
 
                 <hr style="border:none;border-top:1px solid #ede7dc;margin:28px 0;">
@@ -502,7 +502,7 @@ h1, h2, .section-card h2 {
 
                 <div class="field">
                     <label for="editBrandStory" data-en="Brand Story (detailed)" data-ko="브랜드 이야기 (자세히)">Brand Story (detailed)</label>
-                    <textarea id="editBrandStory" rows="8" placeholder="Tell the full story of your brand — history, philosophy, craftsmanship, vision for the future..." data-en-placeholder="Tell the full story of your brand — history, philosophy, craftsmanship, vision for the future..." data-ko-placeholder="브랜드의 전체 이야기를 들려주세요 — 역사, 철학, 장인정신, 미래에 대한 비전..."></textarea>
+                    <textarea id="editBrandStory" rows="8" placeholder="Tell the full story of your brand — history, philosophy, craftsmanship, vision for the future..." data-en-placeholder="Tell the full story of your brand — history, philosophy, craftsmanship, vision for the future..." data-ko-placeholder="브랜드의 전체 이야기를 들려주세요 — 역사, 철학, 장인정신, 미래에 대한 비전..." maxlength="20000"></textarea>
                 </div>
 
                 <hr style="border:none;border-top:1px solid #ede7dc;margin:28px 0;">
@@ -511,21 +511,21 @@ h1, h2, .section-card h2 {
                 <div class="field-row">
                     <div class="field">
                         <label for="editInstagram" data-en="Instagram URL" data-ko="인스타그램 URL">Instagram URL</label>
-                        <input type="url" id="editInstagram" placeholder="https://instagram.com/yourbrand">
+                        <input type="url" id="editInstagram" placeholder="https://instagram.com/yourbrand" maxlength="500">
                     </div>
                     <div class="field">
                         <label for="editLinkedin" data-en="LinkedIn URL" data-ko="링크드인 URL">LinkedIn URL</label>
-                        <input type="url" id="editLinkedin" placeholder="https://linkedin.com/company/yourbrand">
+                        <input type="url" id="editLinkedin" placeholder="https://linkedin.com/company/yourbrand" maxlength="500">
                     </div>
                 </div>
                 <div class="field-row">
                     <div class="field">
                         <label for="editPinterest" data-en="Pinterest URL" data-ko="핀터레스트 URL">Pinterest URL</label>
-                        <input type="url" id="editPinterest" placeholder="https://pinterest.com/yourbrand">
+                        <input type="url" id="editPinterest" placeholder="https://pinterest.com/yourbrand" maxlength="500">
                     </div>
                     <div class="field">
                         <label for="editYoutube" data-en="YouTube URL" data-ko="유튜브 URL">YouTube URL</label>
-                        <input type="url" id="editYoutube" placeholder="https://youtube.com/@yourbrand">
+                        <input type="url" id="editYoutube" placeholder="https://youtube.com/@yourbrand" maxlength="500">
                     </div>
                 </div>
 
@@ -536,31 +536,31 @@ h1, h2, .section-card h2 {
                 <div class="field-row">
                     <div class="field">
                         <label for="editDealerName" data-en="Dealer / Distributor Name" data-ko="딜러 / 유통사명">Dealer / Distributor Name</label>
-                        <input type="text" id="editDealerName" placeholder="e.g. Nexus Design" data-en-placeholder="e.g. Nexus Design" data-ko-placeholder="예: 넥서스 디자인">
+                        <input type="text" id="editDealerName" placeholder="e.g. Nexus Design" data-en-placeholder="e.g. Nexus Design" data-ko-placeholder="예: 넥서스 디자인" maxlength="200">
                     </div>
                     <div class="field">
                         <label for="editDealerContact" data-en="Dealer Phone" data-ko="딜러 연락처">Dealer Phone</label>
-                        <input type="text" id="editDealerContact" placeholder="e.g. 02-1234-5678" data-en-placeholder="e.g. 02-1234-5678" data-ko-placeholder="예: 02-1234-5678">
+                        <input type="text" id="editDealerContact" placeholder="e.g. 02-1234-5678" data-en-placeholder="e.g. 02-1234-5678" data-ko-placeholder="예: 02-1234-5678" maxlength="200">
                     </div>
                 </div>
                 <div class="field-row">
                     <div class="field">
                         <label for="editDealerEmail" data-en="Dealer Email" data-ko="딜러 이메일">Dealer Email</label>
-                        <input type="email" id="editDealerEmail" placeholder="e.g. info@dealer.kr" data-en-placeholder="e.g. info@dealer.kr" data-ko-placeholder="예: info@dealer.kr">
+                        <input type="email" id="editDealerEmail" placeholder="e.g. info@dealer.kr" data-en-placeholder="e.g. info@dealer.kr" data-ko-placeholder="예: info@dealer.kr" maxlength="254">
                     </div>
                     <div class="field">
                         <label for="editDealerWebsite" data-en="Dealer Website" data-ko="딜러 웹사이트">Dealer Website</label>
-                        <input type="url" id="editDealerWebsite" placeholder="https://dealer.kr">
+                        <input type="url" id="editDealerWebsite" placeholder="https://dealer.kr" maxlength="500">
                     </div>
                 </div>
                 <div class="field-row">
                     <div class="field">
                         <label for="editDealerAddress" data-en="Dealer Address" data-ko="딜러 주소">Dealer Address</label>
-                        <input type="text" id="editDealerAddress" placeholder="e.g. 123 Nonhyeon-ro, Gangnam-gu, Seoul" data-en-placeholder="e.g. 123 Nonhyeon-ro, Gangnam-gu, Seoul" data-ko-placeholder="e.g. 서울특별시 강남구 논현로 123">
+                        <input type="text" id="editDealerAddress" placeholder="e.g. 123 Nonhyeon-ro, Gangnam-gu, Seoul" data-en-placeholder="e.g. 123 Nonhyeon-ro, Gangnam-gu, Seoul" data-ko-placeholder="e.g. 서울특별시 강남구 논현로 123" maxlength="500">
                     </div>
                     <div class="field">
                         <label for="editDealerShowroom" data-en="Showroom Location" data-ko="쇼룸 위치">Showroom Location</label>
-                        <input type="text" id="editDealerShowroom" placeholder="e.g. Gangnam Showroom, Seoul" data-en-placeholder="e.g. Gangnam Showroom, Seoul" data-ko-placeholder="e.g. 서울 강남 쇼룸">
+                        <input type="text" id="editDealerShowroom" placeholder="e.g. Gangnam Showroom, Seoul" data-en-placeholder="e.g. Gangnam Showroom, Seoul" data-ko-placeholder="e.g. 서울 강남 쇼룸" maxlength="500">
                     </div>
                 </div>
 
@@ -578,11 +578,11 @@ h1, h2, .section-card h2 {
             <div class="field-row">
                 <div class="field">
                     <label for="certName" data-en="Certification Name" data-ko="인증명">Certification Name</label>
-                    <input type="text" id="certName" placeholder="e.g. CE Marking" data-en-placeholder="e.g. CE Marking" data-ko-placeholder="예: CE 마킹">
+                    <input type="text" id="certName" maxlength="200" placeholder="e.g. CE Marking" data-en-placeholder="e.g. CE Marking" data-ko-placeholder="예: CE 마킹">
                 </div>
                 <div class="field">
                     <label for="certIssuer" data-en="Issuer (optional)" data-ko="발급기관 (선택)">Issuer (optional)</label>
-                    <input type="text" id="certIssuer" placeholder="e.g. TUV Rheinland" data-en-placeholder="e.g. TUV Rheinland" data-ko-placeholder="예: TÜV 라인란드">
+                    <input type="text" id="certIssuer" maxlength="200" placeholder="e.g. TUV Rheinland" data-en-placeholder="e.g. TUV Rheinland" data-ko-placeholder="예: TÜV 라인란드">
                 </div>
             </div>
             <div class="field">
@@ -891,11 +891,11 @@ h1, h2, .section-card h2 {
                 <div class="field-row">
                     <div class="field">
                         <label for="editContactName" data-en="Contact Person" data-ko="담당자">Contact Person</label>
-                        <input type="text" id="editContactName">
+                        <input type="text" id="editContactName" maxlength="100">
                     </div>
                     <div class="field">
                         <label for="editPosition" data-en="Position" data-ko="직함">Position</label>
-                        <input type="text" id="editPosition">
+                        <input type="text" id="editPosition" maxlength="100">
                     </div>
                 </div>
                 <div class="field-row">
@@ -905,7 +905,7 @@ h1, h2, .section-card h2 {
                     </div>
                     <div class="field">
                         <label for="editPhone" data-en="Phone" data-ko="전화">Phone</label>
-                        <input type="tel" id="editPhone">
+                        <input type="tel" id="editPhone" maxlength="50">
                     </div>
                 </div>
                 <button type="submit" class="btn btn-primary" data-en="Save Contact Info" data-ko="연락처 저장">Save Contact Info</button>
