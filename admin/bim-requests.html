@@ -562,6 +562,15 @@ function formatDate(ts) {
 function pad(n) { return n < 10 ? '0' + n : '' + n; }
 
 function showToast(msg, type) {
+    /* ★★ B72-2(청동 72차): 이 쪽은 `admin-core.js` 를 싣고도 `showToast` 를 **다시
+       선언**한다 — 전역 함수라 **뒤가 이기므로** A-781 이 admin-core 에 넣은
+       치우기가 여기서는 **죽은 줄**이었다. 그래서 이 쪽의 토스트는 저장 실패 띠
+       뒤에 **완전히 가렸다**(둘 다 bottom:24px · 가운데 · 띠가 z 100002 불투명).
+       ☆ 사본 일곱이 각자 이 두 줄을 들고 있는 것은 좋지 않다 —
+         tools/check-bottom-overlays.py 가 **사본 전수**를 찾아 요구한다. */
+    if (window.archinodeSaveClear
+        && window.archinodeSaveClear({ onlyStale: true }) === false) return;
+
   var t = document.getElementById('toast');
   t.textContent = msg;
   t.className = 'toast show' + (type ? ' ' + type : '');

@@ -38,6 +38,7 @@ function makeDom() {
             },
             setAttribute: function (k, v) { this.attrs[k] = String(v); },
             getAttribute: function (k) { return Object.prototype.hasOwnProperty.call(this.attrs, k) ? this.attrs[k] : null; },
+            removeAttribute: function (k) { delete this.attrs[k]; },
             appendChild: function (c) { c.parentNode = this; this.children.push(c); return c; },
             removeChild: function (c) {
                 const i = this.children.indexOf(c);
@@ -93,6 +94,10 @@ function load(lang) {
     const ctx = {
         document: dom,
         console: { error: function () {}, warn: function () {}, log: function () {} },
+        /* ★ `vm` 문맥은 **제 intrinsics** 를 쓴다 — 호스트의 `Date.now` 를 바꿔도
+           문맥 안에는 안 먹는다(처음에 그렇게 썼다가 「묵은 띠」 시험이 실패했다).
+           호스트의 Date 를 **같은 객체로** 넣어 주면 바꾸기가 통한다. */
+        Date: Date,
         setTimeout: function (fn, ms) { ctxTimers.push([fn, ms]); return ctxTimers.length; },
         clearTimeout: function () {},
         getComputedStyle: function () { return { display: 'none', visibility: 'hidden' }; }
@@ -211,6 +216,63 @@ function banner(dom) { return dom.getElementById('archinodeSaveBanner'); }
     eq(typeof ctx.window.archinodeWithTimeout, 'function',
        'B69-4 archinodeWithTimeout 을 공통 파일이 세운다');
     ok(ctx.window.ARCHINODE_SAVE_TIMEOUT_MS > 0, 'B69-4 기본 제한 시간이 있다');
+}
+
+/* ── 6d. B72-1 — **방금 뜬 띠에는 덮어 말하지 않는다** ──
+   A-781 이 「새 말이 이긴다」로 알림 셋이 띠를 치우게 했다. 그런데 B69-1 의 흐름은
+   「띠가 자세히 말하고 → 다시 던지고 → 부르는 자리가 짧게 말한다」였다. 그래서
+   **짧은 쪽이 자세한 쪽을 같은 틱에 지웠다**(B72-1). 규칙을 좁혔다:
+     · `archinodeSaveClear()`            — 언제나 지운다(성공 갈래)
+     · `archinodeSaveClear({onlyStale})` — 방금 뜬 띠면 **false 를 돌려주고 비킨다**
+   ★ 정적 검사기로는 이 성질을 못 잡는다 — `return false` 를 떼는 깨뜨리기가
+     조용했다. 그래서 여기서 잰다. */
+{
+    const { ctx, dom } = load();
+    ctx.window.archinodeSaveFailed({ code: 'permission-denied' });
+    ok(!!banner(dom), 'B72-1 띠가 떴다');
+    eq(ctx.window.archinodeSaveClear({ onlyStale: true }), false,
+       'B72-1 방금 뜬 띠에는 비킨다(false)');
+    ok(!!banner(dom), 'B72-1 비켰으니 띠가 그대로 있다');
+    eq(ctx.window.archinodeSaveClear(), true,
+       'B72-1 성공 갈래는 언제나 지운다(true)');
+    ok(!banner(dom), 'B72-1 지워졌다');
+    eq(ctx.window.archinodeSaveClear({ onlyStale: true }), true,
+       'B72-1 띠가 없으면 비킬 것도 없다(true)');
+}
+
+/* ── 6e. B72-1 — **묵은 띠는 치운다** ──
+   1.5초가 지난 띠는 「같은 사건의 말」로 볼 수 없다. 흉내의 시계를 앞으로 돌린다. */
+{
+    const { ctx, dom } = load();
+    const realNow = Date.now;
+    ctx.window.archinodeSaveFailed({ code: 'permission-denied' });
+    ok(!!banner(dom), 'B72-1 띠가 떴다(묵히기 전)');
+    try {
+        Date.now = () => realNow() + 5000;          // 5초 뒤
+        eq(ctx.window.archinodeSaveClear({ onlyStale: true }), true,
+           'B72-1 묵은 띠는 치운다(true)');
+    } finally { Date.now = realNow; }
+    ok(!banner(dom), 'B72-1 묵은 띠가 치워졌다');
+}
+
+/* ── 6f. B72-3·B72-9 — **띠가 바닥 가운데를 차지한다** ── */
+{
+    const { ctx, dom } = load();
+    /* 이웃 넷을 미리 심어 둔다 */
+    const mk = (id) => { const e = dom.createElement('div'); e.id = id; dom.body.appendChild(e); return e; };
+    const pn = mk('pNoteBox');
+    const th = mk('archiFormThrottleNotice');
+    const tst = mk('toast'); tst.className = 'toast show';
+    tst.classList = { remove: function () { tst._removed = true; } };
+    const st = mk('scrollTop');
+    ctx.window.archinodeSaveFailed({ code: 'permission-denied' });
+    ok(!dom.getElementById('pNoteBox'), 'B72-1 pNote 를 치웠다');
+    ok(!dom.getElementById('archiFormThrottleNotice'), 'B72-3 공개 쪽 폼 알림을 치웠다');
+    ok(tst._removed === true, 'B72-1 어드민 토스트의 show 를 뗐다');
+    /* 흉내의 폭은 0 이라 「좁은 화면」으로 읽혀 맨 위로를 감춘다 */
+    eq(st.style.display, 'none', 'B72-9 좁은 화면에서는 맨 위로를 감춘다');
+    ctx.window.archinodeSaveClear();
+    eq(st.style.display, '', 'B72-9 치우면 맨 위로가 돌아온다');
 }
 
 /* ── 7. ★ 마지막 그물은 **Firestore 코드일 때만** 띠를 띄운다 ──

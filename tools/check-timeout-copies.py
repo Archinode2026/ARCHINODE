@@ -105,7 +105,26 @@ def main():
                 bad.append('%s 의 사본에 뼈대가 빠졌다 — %s (정본과 다른 일을 한다)'
                            % (p, ', '.join(miss)))
 
-    print('정본 %s · 사본 %d개' % ('있음' if canon_ok else '◀ 없음', len(copies)))
+    # ★★ B72-12(청동 72차) — **뼈대만 보고 값은 맞대어 보지 않았다.** 「기본 제한
+    #   시간」 정규식은 `ms = ms ||` 가 **있으면** 통과였다. 그래서 정본의 15000 을
+    #   고치면 사본 8개는 옛 값에 남고 검사기는 「모두 정본과 같은 뼈대다」를 계속
+    #   찍는다 — 이 저장소가 거듭 밟은 「사본이 갈린다」의 다음 판이 될 자리다.
+    wd = io.open(os.path.join(HERE, CANON), encoding='utf-8').read()
+    cm = re.search(r'ARCHINODE_SAVE_TIMEOUT_MS\s*=\s*(\d+)', wd)
+    canon_ms = int(cm.group(1)) if cm else None
+    if canon_ms is None:
+        bad.append('정본에 ARCHINODE_SAVE_TIMEOUT_MS 값이 없다')
+    else:
+        for q in sorted(set(copies)):
+            t = io.open(os.path.join(HERE, q), encoding='utf-8',
+                        errors='replace').read()
+            for mm in re.finditer(r'ms\s*=\s*ms\s*\|\|\s*(\d+)', t):
+                if int(mm.group(1)) != canon_ms:
+                    bad.append('%s 의 사본 기본값이 %s — 정본은 %d (갈렸다)'
+                               % (q, mm.group(1), canon_ms))
+
+    print('정본 %s(기본 %s) · 사본 %d개'
+          % ('있음' if canon_ok else '◀ 없음', canon_ms, len(copies)))
     for p in copies:
         print('     사본: %s' % p)
     if len(copies) != BASELINE_COPIES:

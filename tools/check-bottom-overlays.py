@@ -153,25 +153,56 @@ def main():
     #     ㄴ. 다른 바닥 알림이 뜰 때 띠를 치우는가(archinodeSaveClear)
     #   ㄴ 를 재는 것이 핵심이다 — 네 번째 알림이 **치우지 않고** 들어오면
     #   띠 뒤에 가려 **없는 글**이 된다.
-    NOTIFIERS = {
-        'brand-portal/portal-ui.js': 'pNote — 포털의 알림',
-        'admin/js/admin-core.js': 'showToast — 어드민 토스트',
-        'form-throttle.js': '폼 던지기 알림',
-    }
-    wd = io.open(os.path.join(HERE, 'loading-watchdog.js'),
-                 encoding='utf-8', errors='replace').read()
+    # ★★ B72-2·B72-8(청동 72차) — 처음에는 `NOTIFIERS` 를 **손으로 세 줄** 적었다.
+    #   그런데 어드민 여섯 쪽이 `showToast` 를 **다시 선언**해(전역 함수라 뒤가
+    #   이긴다) admin-core 의 치우기가 **죽은 줄**이었고, 검사기는 그 여섯 쪽을
+    #   **묻지 않았다.** 「3종」이라는 숫자는 무엇을 셌는지가 아니라 **무엇을 적어
+    #   뒀는지**였다(A-764 의 교훈 밖).
+    #   ☆ 그래서 **사본을 전수로 찾는다** — 바닥 가운데에 알림을 그리는 함수를
+    #     이름으로 찾고, 그 하나하나가 띠에 비키는지 본다.
+    #   ☆☆ 그리고 **날문자열로 찾지 않는다**(B72-8): 주석·문자열을 걷고 센다.
+    #     같은 커밋의 B71-9 가 `check-upload-limits.py` 에서 고친 것이 바로 이
+    #     결함인데, 그 교훈을 적은 손이 **새로 만든 검사**에 적용하지 않았다.
+    NOTIFIER_FN = re.compile(r'function\s+(showToast|pNote|showThrottleNotice)\s*\(')
+    def code_of(path):
+        """주석·문자열을 걷은 글 — 날문자열 검사를 피한다."""
+        t = io.open(os.path.join(HERE, path), encoding='utf-8',
+                    errors='replace').read()
+        t = re.sub(r'/\*.*?\*/', ' ', t, flags=re.S)
+        t = re.sub(r'(?m)^\s*//[^\n]*', ' ', t)
+        t = re.sub(r'<!--.*?-->', ' ', t, flags=re.S)
+        return re.sub(r'"[^"\n]*"|\'[^\'\n]*\'', ' ', t)
+
+    # ★★ 파수꾼 쪽도 **날문자열로 보지 않는다.** 처음엔 원본을 그대로 봤는데,
+    #   **내가 쓴 주석이 그 이름들을 담고 있어서** 치우기를 떼어 내도 조용했다
+    #   — 같은 모양 **열한 번째**(A-492·A-531·A-604·A-606·A-703·A-717·A-753·
+    #   A-756·A-774·A-775 그리고 이번). 교훈을 적은 바로 그 줄이 또 눈을 가렸다.
+    wd = code_of('loading-watchdog.js')
+    # 걷힌 글에서는 `getElementById(...)` 의 인자도 공백이 되므로 **이름으로** 본다
+    wd_raw_ids = re.findall(r"getElementById\(\s*'([^']+)'", 
+                            re.sub(r'/\*.*?\*/', ' ',
+                                   io.open(os.path.join(HERE, 'loading-watchdog.js'),
+                                           encoding='utf-8').read(), flags=re.S))
     for need, why in (('pNoteBox', '포털 pNote'),
-                      ("getElementById('toast')", '토스트'),
-                      ("getElementById('scrollTop')", '맨 위로')):
-        if need not in wd:
+                      ('toast', '어드민 토스트'),
+                      ('archiFormThrottleNotice', '공개 쪽 폼 알림'),
+                      ('scrollTop', '맨 위로')):
+        if need not in wd_raw_ids:
             bad.append(('loading-watchdog.js', '-',
                         '띠가 뜰 때 %s 를 치우지 않는다 — 가려서 못 읽게 된다' % why))
-    for f, why in NOTIFIERS.items():
-        t = io.open(os.path.join(HERE, f), encoding='utf-8', errors='replace').read()
-        if 'archinodeSaveClear' not in t:
-            bad.append((f, '-', '%s 가 뜰 때 저장 실패 띠를 치우지 않는다 — '
-                                '띠 뒤에 가려 **없는 글**이 된다' % why))
-    print('바닥 알림 %d종이 띠를 치운다 · ' % len(NOTIFIERS), end='')
+
+    notifiers = []
+    for path in walk(('.html', '.js')):
+        if path == 'loading-watchdog.js':
+            continue
+        code = code_of(path)
+        for m in NOTIFIER_FN.finditer(code):
+            notifiers.append((path, m.group(1)))
+            if 'archinodeSaveClear' not in code:
+                bad.append((path, '-',
+                            '%s() 를 세우는데 저장 실패 띠에 비키지 않는다 — '
+                            '띠 뒤에 가려 **없는 글**이 된다' % m.group(1)))
+    print('바닥 알림 사본 %d개가 띠에 비킨다 · ' % len(notifiers), end='')
 
     print('바닥 겹칩 판정 %d곳(JS) · %d곳(CSS·style) · '
           '고지와 함께 실리지 않아 묻지 않은 파일 %d개 · 면제 %d개'

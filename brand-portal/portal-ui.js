@@ -98,11 +98,16 @@
      같은 부류다 — 막힌 손님은 왜 안 되는지 모른 채 다시 누른다. 네이티브 창
      대신 화면 위에 띄운다. 낭독기도 읽도록 role=status 를 단다. */
   function pNote(msg, isErr) {
-    /* ★ B71-1(청동 71차): 바닥 가운데는 **한 번에 하나**. 저장 실패 띠가 떠 있으면
-       치운다 — 그렇지 않으면 띠(z 100002)가 이 글을 **통째로 덮는다.** 실제로
-       그랬다: 인증서 잠금 안내가 띠 뒤에 가려 한 글자도 안 보였다.
-       ☆ 새 말이 이긴다. 손님이 방금 누른 것에 대한 답이 더 급하다. */
-    if (window.archinodeSaveClear) window.archinodeSaveClear();
+    /* ★ B71-1·B72-1(청동 71·72차): 바닥 가운데는 **한 번에 하나**. 저장 실패 띠가
+       떠 있으면 치운다 — 그렇지 않으면 띠(z 100002)가 이 글을 **통째로 덮는다**
+       (실제로 그랬다: 인증서 잠금 안내가 한 글자도 안 보였다).
+       ☆ 다만 **방금(1.5초 안) 뜬 띠**는 치우지 않고 **내가 비킨다.** 그 경우는
+         「같은 사건의 더 모자란 말」이기 때문이다 — B69-1 의 흐름대로 띠가 먼저
+         자세히 말하고 그 뒤 이 알림이 짧게 말하는데, 짧은 쪽이 자세한 쪽을
+         지워 버렸다(B72-1). 비킬 때는 **그리지도 않는다** — 가려진 글은 없는
+         글이니, 안 그리는 쪽이 정직하다. */
+    if (window.archinodeSaveClear
+        && window.archinodeSaveClear({ onlyStale: true }) === false) return;
     var old = document.getElementById('pNoteBox');
     if (old && old.parentNode) old.parentNode.removeChild(old);
     var box = document.createElement('div');

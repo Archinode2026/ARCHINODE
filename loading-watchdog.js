@@ -187,15 +187,38 @@
     return document.getElementById('scrollTop');
   }
 
-  function clear() {
+  /* 띠가 뜬 시각 — 「방금」인지 가리는 데 쓴다. */
+  var bannerShownAt = 0;
+  var FRESH_MS = 1500;
+
+  /* ★★★ B72-1(청동 72차) — **「새 말이 이긴다」가 틀린 자리가 있었다.**
+     A-781 이 `showToast` 머리에 이것을 넣었다. 그런데 B69-1 이 일부러 만든
+     흐름이 「`updateDoc` 이 띠를 띄우고 **다시 던진다** → 부르는 자리의 `catch`
+     가 `showToast('승인하지 못했습니다')` 를 부른다」였다. 그래서 그 `catch` 가
+     **방금 띄운 띠를 같은 틱에 지웠다.** 남는 것은 3초 토스트 한 줄이고, 그 글은
+     **「안 됐다」와 「모른다」를 가리지 못한다** — A-770 → B70-1 → A-778 → A-781
+     이 네 차례 쌓은 보증이 어드민의 가장 흔한 실패 경로에서 통째로 사라졌다.
+     ☆ 규칙을 좁힌다: **같은 사건에 대한 더 모자란 말은 더 자세한 말을 이기지
+       못한다.** 방금(1.5초 안) 뜬 띠에는 알림이 **덮어 말하지 않고 비킨다** —
+       그릴 자리를 빼앗지도 않는다(가려진 글은 없는 글이니, 안 그리는 쪽이 정직하다).
+     ☆☆ 성공 갈래는 `{ onlyStale: true }` 없이 부르므로 **언제나 지운다** —
+       B70-3 이 세운 「성공했으면 지운다」는 그대로다.
+     돌려주는 값: 치웠거나 애초에 없었으면 true, **비켰으면 false.** */
+  function clear(opts) {
     var b = document.getElementById('archinodeSaveBanner');
+    if (b && opts && opts.onlyStale && bannerShownAt
+        && (Date.now() - bannerShownAt) < FRESH_MS) {
+      return false;                    // 방금 뜬 띠 — 덮어 말하지 않는다
+    }
     if (b && b.parentNode) b.parentNode.removeChild(b);
+    bannerShownAt = 0;
     var st = scrollTopBtn();
     if (st && st.getAttribute('data-ac-hidden') === '1') {
       st.removeAttribute('data-ac-hidden');
       st.style.display = st.getAttribute('data-ac-prev-display') || '';
       st.removeAttribute('data-ac-prev-display');
     }
+    return true;
   }
 
   /* B71-1: 바닥 가운데는 **한 번에 하나**. 띠가 뜨면 그 자리의 다른 알림을 치운다.
@@ -204,9 +227,20 @@
   function takeBottomSlot() {
     var pn = document.getElementById('pNoteBox');          // 포털 pNote
     if (pn && pn.parentNode) pn.parentNode.removeChild(pn);
-    var tst = document.getElementById('toast');             // 어드민·공개 토스트
+    var tst = document.getElementById('toast');             // 어드민 토스트
     if (tst && tst.classList) tst.classList.remove('show');
-    var st = scrollTopBtn();                                // 「맨 위로」(style.css:620 = 84px)
+    /* ★ B72-3(청동 72차): 주석에 「어드민·공개 토스트」라고 적었는데 **`#toast` 는
+       어드민에만 있다**(공개 쪽 전수 0건). 공개 쪽 바닥 가운데의 진짜 주인은
+       `#archiFormThrottleNotice` 이고, 그것은 띠와 **같은 자리**이면서 층이
+       100010 — **띠보다 위**다. 그래서 치우지 않으면 띠의 윗글을 가린다. */
+    var th = document.getElementById('archiFormThrottleNotice');
+    if (th && th.parentNode) th.parentNode.removeChild(th);
+    /* ★ B72-9(청동 72차): 「맨 위로」는 바닥 **오른쪽**(right:30px, 44px)이고 띠는
+       가운데 정렬에 최대 34em 이다. 즉 화면이 넓으면 **애초에 겹치지 않는데**
+       폭을 안 보고 늘 감췄다 — 긴 공개 쪽에서 아무 설명 없이 사라졌다.
+       겹치는 조건: 띠 폭 W = min(544, vw-24) 가 vw-148 보다 클 때 → vw < 692. */
+    var vw = Math.max(document.documentElement.clientWidth || 0, window.innerWidth || 0);
+    var st = (vw && vw >= 692) ? null : scrollTopBtn();
     if (st && st.getAttribute('data-ac-hidden') !== '1') {
       st.setAttribute('data-ac-prev-display', st.style.display || '');
       st.setAttribute('data-ac-hidden', '1');
@@ -293,6 +327,7 @@
     x.addEventListener('click', clear);
     b.appendChild(ic); b.appendChild(p); b.appendChild(x);
     document.body.appendChild(b);
+    bannerShownAt = Date.now();
     if (window.applyLangAgain) { try { window.applyLangAgain(); } catch (e) {} }
     try { x.focus({ preventScroll: true }); } catch (e) {}
     try {

@@ -947,9 +947,11 @@ async function submitNotify(e) {
     const ntKey = String(email || '').trim().toLowerCase();
     const ntCol = dbRef.collection('digital-products-notify');
     const ntDoc = { email: email, hp: '', createdAt: firebase.firestore.FieldValue.serverTimestamp() };
-    await ((ntKey && ntKey.indexOf('/') === -1 && ntKey.length <= 400)
-      ? ntCol.doc(ntKey).set(ntDoc)
-      : ntCol.add(ntDoc));
+    await window.archinodeWithTimeout(
+      (ntKey && ntKey.indexOf('/') === -1 && ntKey.length <= 400)
+        ? ntCol.doc(ntKey).set(ntDoc)
+        : ntCol.add(ntDoc),
+      15000);   /* B72-11 */
     document.getElementById('notifyForm').style.display = 'none';
     document.getElementById('notifyMsg').style.display = 'block';
   } catch (err) {
@@ -978,6 +980,14 @@ async function submitNotify(e) {
   return false;
 }
 </script>
+<!-- ★★ B72-11(청동 72차): 이 쪽의 Notify 쓰기에 **시간 제한이 없었다.**
+     오프라인·연결 불안정에서 그 await 는 A-010 대로 거부도 해결도 되지 않고
+     멈춘다 → catch 에 닿지 못해 **단추가 Submitting… 에 영구히 잠긴다.**
+     B69-4·B70-4 가 다른 자리에서 고친 그 모양이다.
+     ☆ 사본을 하나 더 만들지 않고 **파수꾼 정본**을 싣는다 — 거기에
+       window.archinodeWithTimeout 과 저장 실패 띠가 함께 있다.
+     ☆☆ defer 를 붙이지 않는다 — 인라인 손잡이가 그 함수를 쓴다. -->
+<script src="loading-watchdog.js?v=20261111a"></script>
 <script src="cookie-consent.js?v=20260630" defer></script>
 <script src="analytics-loader.js?v=20260630" defer></script>
 <script src="sentry-loader.js?v=20260630" defer></script>

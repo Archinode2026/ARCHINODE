@@ -318,7 +318,8 @@
     /* B71-1: 바닥 가운데는 한 번에 하나 — 저장 실패 띠를 치운다.
        띠(z 100002)가 이 알림(100010)보다 아래이긴 하지만, 띠가 더 높아
        이 알림을 감싸 읽기 어렵게 만든다. 새 말이 이긴다. */
-    if (window.archinodeSaveClear) window.archinodeSaveClear();
+    if (window.archinodeSaveClear
+        && window.archinodeSaveClear({ onlyStale: true }) === false) return;   /* B72-1 */
 
     el.style.cssText = 'position:fixed;left:50%;bottom:min(calc(24px + var(--cc-h, 0px)), calc(100vh - 96px));transform:translateX(-50%);' +
       'background:#332e27;color:#fff;padding:10px 18px;border-radius:8px;font-size:0.85rem;' +

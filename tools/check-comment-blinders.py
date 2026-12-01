@@ -25,6 +25,22 @@ import io, os, re, sys
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SKIP_DIR = ('.git', 'node_modules', 'photos')
 SKIP_PATH = ('assets/vendor/',)
+# B72-5 — 이 아래로 내려가면 눈이 좁아진 것이다.
+# ★ 세 가지 수를 비교해 두면 기준의 뜻이 분명하다:
+#     9498 — A-782 전, 원본을 그대로 훑던 꼴(주석 안의 글까지 **문자열로 셌다**)
+#     9097 — A-782 후, `//` 를 먼저 걷던 꼴(문자열 안의 `//` 에 속아 **401개를 잃었다**)
+#     9115 — 지금, 한 번 훑기(주석을 건너뛰고 **진짜 문자열만**)
+#   즉 9498 은 과대, 9097 은 과소였고 9115 가 정직한 수다.
+BASELINE_JS_STRINGS = 9115
+
+# 까닭과 함께 면제 — 정규식 리터럴 안의 백틱 때문에 스캐너가 여러 줄을 삼킨다.
+# 두 파일 모두 **시험 파일**이고 16개 검사기 중 어느 것도 읽지 않으므로 눈가림이
+# 되지 않는다. 스캐너가 정규식을 가릴 수 있게 되면 지울 면제다.
+STR_EXEMPT = {
+    'tools/test-digital-products.js':
+        '정규식 리터럴 안의 백틱(`!/terms\\.html` … `/.test(SRC)`) — '
+        '시험 파일이고 어느 검사기도 읽지 않는다',
+}
 SCRIPT = re.compile(r'<script\b.*?</script>', re.S | re.I)
 # 문자열 하나 — 줄을 넘지 않는 꼴만 본다(템플릿 리터럴은 따로 다루지 않는다)
 # ★ B71-11(청동 71차): 백틱이 빠져 템플릿 리터럴을 못 봤다 — 실제 1건이 있었다
@@ -35,6 +51,47 @@ JS_STR = re.compile(r'"(?:[^"\\\n]|\\.)*"' + r"|'(?:[^'\\\n]|\\.)*'"
 STYLE = re.compile(r'<style\b.*?</style>', re.S | re.I)
 HTML_COMMENT = re.compile(r'<!--.*?-->', re.S)
 ATTR = re.compile(r'''([A-Za-z_:][-\w:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)')''')
+
+
+def js_strings_of(t):
+    """JS 글을 **한 번 훑어** 문자열만 돌려준다 — 주석 안은 건너뛴다.
+
+    ★ B72-5: 주석과 문자열은 **서로를 가린다.** 따로 걷는 순서를 고르면 어느
+      한쪽이 틀린다(`//` 먼저 → 문자열 안의 `//` 에 속고, 문자열 먼저 → 주석
+      안의 따옴표에 속는다). 한 번 훑기는 그 선택 자체를 없앤다.
+      `check-silent-write.py` 의 `mask()` 와 같은 꼴이다.
+    ☆☆ **정규식 리터럴은 못 가린다.** 가려 보려고 앞 글자 어림짐작을 넣었다가
+      **진짜 문자열 27개를 잃었다**(9115 → 9088, 깔축이 잡아 줬다). 어림짐작으로
+      나눗셈과 정규식을 가릴 수 없다. 그래서 거두고, 그 때문에 우는 두 자리를
+      **까닭과 함께 면제**한다(아래 STR_EXEMPT). `mask()` 와 같은 한계다.
+    """
+    out = []
+    i, n = 0, len(t)
+    while i < n:
+        c = t[i]
+        if c == '/' and i + 1 < n and t[i + 1] == '/':
+            j = t.find('\n', i)
+            i = n if j < 0 else j
+        elif c == '/' and i + 1 < n and t[i + 1] == '*':
+            j = t.find('*/', i + 2)
+            i = n if j < 0 else j + 2
+        elif c in '"\'`':
+            q, j = c, i + 1
+            while j < n:
+                if t[j] == '\\':
+                    j += 2
+                    continue
+                if t[j] == q:
+                    break
+                if t[j] == '\n' and q != '`':
+                    break
+                j += 1
+            if j < n and t[j] == q:
+                out.append((t[i + 1:j], i))
+            i = j + 1
+        else:
+            i += 1
+    return out
 
 
 def blank(m):
@@ -149,22 +206,37 @@ def main():
     js_strings = 0
     for p in js_files:
         raw = io.open(os.path.join(HERE, p), encoding='utf-8', errors='replace').read()
-        # ★ B71-11 둘째 판: 주석을 **먼저** 걷는다. 안 걷으면 **주석 안의 글**이
-        #   문자열로 읽혀 거짓failure 가 난다(실측 6건 중 5건이 그랬다:
-        #   sentry-loader 의 URL 꼴, 내가 시험 파일에 적어 둔 설명문 등).
-        #   줄 수를 지키며 걷어 보고하는 줄 번호를 지킨다.
-        src = re.sub(r'/\*.*?\*/', blank, raw, flags=re.S)
-        src = re.sub(r'(?m)//[^\n]*', lambda m: ' ' * len(m.group(0)), src)
-        for m in JS_STR.finditer(src):
-            val = m.group(0)[1:-1]
+        # ★★ B72-5(청동 72차) — **주석을 문자열보다 먼저 걷던 것이 문자열 401개를
+        #   눈에서 빼앗았다.** `//` 를 먼저 걷으면 `'https://…'` 안의 `//` 가 줄
+        #   주석으로 읽혀 그 줄 뒷부분이 통째로 지워지고, 따옴표 짝이 깨져 그 줄의
+        #   문자열들을 못 본다(실측: A-782 전 9498개 → 후 9097개, **4.2%**).
+        #   B71-11 이 고치려던 거짓failure 5건은 없어졌지만 **셀 것이 줄었고**,
+        #   이 검사기에는 그것을 잡는 깔축이 없었다. A-772/B70-5 가 바로
+        #   「검사기 눈에서 쓰기를 빼앗았다」였는데 **같은 날 다른 검사기에서
+        #   같은 모양이 반복됐다.**
+        #   ☆ 그래서 **한 번 훑기**로 문자열과 주석을 함께 가린다 — 어느 쪽을
+        #     먼저 걷느냐를 고를 필요가 없어진다(A-756 의 교훈 그대로).
+        for val, at in js_strings_of(raw):
             js_strings += 1
             if '/*' in val or '*/' in val:
-                ln = src[:m.start()].count('\n') + 1
+                if p in STR_EXEMPT:
+                    continue
+                ln = raw[:at].count('\n') + 1
                 bad.append('%s:%d — JS 문자열 안에 블록 주석 기호가 있다 (%s)'
                            % (p, ln, val[:40]))
 
+    for f in sorted(STR_EXEMPT):
+        print('     문자열 면제: %s — %s' % (f, STR_EXEMPT[f]))
     print('HTML %d개 · 속성값 %d개 · HTML 주석 %d개 · JS %d개의 문자열 %d개를 봤다'
           % (len(files), attrs_seen, comments_seen, len(js_files), js_strings))
+    # ★ B72-5: **센 것의 수에도 깔축**을 건다. 문자열 401개가 조용히 빠진 것을
+    #   잡는 눈이 없었다 — check-bottom-overlays.py 는 「늘어도 줄어도 운다」를
+    #   이미 적어 뒀는데 이쪽만 없었다.
+    if js_strings < BASELINE_JS_STRINGS:
+        print('◀ 자체검사: JS 문자열이 %d개 — 기준은 %d개 이상. '
+              '**줄었으면 무엇이 눈에서 빠졌는지** 보라(B72-5 의 모양)'
+              % (js_strings, BASELINE_JS_STRINGS))
+        return 1
     if attrs_seen < 500:
         print('◀ 자체검사: 속성값이 %d개뿐 — 검사기가 글을 못 읽고 있다' % attrs_seen)
         return 1

@@ -190,11 +190,17 @@ def btn_hits(text):
     out = []
     for m in BTN_OPEN.finditer(text):
         tag, attrs = m.group(1), m.group(2)
-        close = text.find('</' + tag, m.end())
-        if close < 0:
+        # ★ B72-10(청동 72차): `'<a'` 는 `<abbr>`·`<article>`·`<aside>`·`<audio>`·
+        #   `<area>` 에도 맞고 `'</a'` 는 `</abbr>` 에도 맞는다. 그래서 `<a>` 단추
+        #   안에 그런 요소가 하나라도 있으면 「같은 종류가 겹쳤다」로 보고 **그
+        #   단추를 통째로 건너뛰어** 영문 단추를 놓쳤다(실측: `<a><abbr>Delete
+        #   </abbr></a>` → 빈 목록). 낱말 경계를 요구한다.
+        cm = re.compile(r'</' + tag + r'\s*>').search(text, m.end())
+        if not cm:
             continue
-        nxt = text.find('<' + tag, m.end())
-        if 0 <= nxt < close:
+        close = cm.start()
+        om = re.compile(r'<' + tag + r'\b').search(text, m.end())
+        if om and om.start() < close:
             continue                 # 같은 종류가 겹쳐 있다 — 안쪽은 다음 번에 본다
         inner = text[m.end():close]
         w = ACT_ONLY.match(inner)

@@ -1453,20 +1453,52 @@ document.getElementById('addCertBtn').addEventListener('click', async () => {
            저장」이 이 자리에 그대로 있었다. 새로 고치지 않으면 빠져나올 수 없다.
            ☆ 올리기는 50MB 까지 받으므로 느린 회선에서 15초를 넘길 수 있다 —
              파일 올리기만 **3분**, 나머지는 기본(15초)으로 둔다. */
-        const ref = storage.ref(`certifications/${currentUser.uid}/${Date.now()}_${file.name}`);
+        /* ★★ B72-6ㄱ(청동 72차) — **A-213 의 규칙이 이 경로에는 없었다.**
+           A-213: 「업로드가 `await` 를 여러 번 거치므로 **업로드 전과 쓰기
+           직전에 각각** 확인한다」. 그 도구 `bpIdentity` 는 제품 제출 경로에만
+           쓰였고 인증서 추가에는 **한 번도 없었다.** `:1457` 은 그 순간의 uid 로
+           Storage 경로를 만들고 아래는 **더 뒤의** uid 로 문서를 읽고 쓴다 —
+           A-781 이 그 사이에 `await` 를 하나 더 넣어 **창을 10초 넓혔다.**
+           계정이 갈리면 한쪽 브랜드의 파일이 다른 브랜드 문서에 달린다. */
+        const certId0 = bpIdentity(null);
+        if (!certId0.ok) { pNote(bpIdentityMessage(certId0.reason), true); return; }
+        const certUid = certId0.uid;
+
+        const ref = storage.ref(`certifications/${certUid}/${Date.now()}_${file.name}`);
         await window.archinodeWithTimeout(ref.put(file), 180000);
         const fileUrl = await window.archinodeWithTimeout(ref.getDownloadURL(), 30000);
 
         const newCert = { name, issuer, fileUrl, issuedAt: new Date().toISOString().slice(0, 7) };
         /* B71-2: 묶을 밑감을 **서버에서** 가져온다. 화면 사본은 지난 실패 뒤
            낡아 있을 수 있고, 그것에 더하면 지운 것이 되살아난다. */
+        /* 쓰기 **직전**에 한 번 더 — A-213 의 두 번째 확인 */
+        const certId1 = bpIdentity(certUid);
+        if (!certId1.ok) {
+            /* B72-6ㄴ: 파일은 이미 올라갔다. 치우고 간다 — A-222 가 적어 둔 모양
+               (「정지 상태로 제출하니 스토리지에 먼저 올라갔다」)이다. */
+            try { await window.archinodeWithTimeout(ref.delete(), 15000); }
+            catch (e3) { console.warn('[인증서] 올린 파일 치우기 실패', e3); }
+            pNote(bpIdentityMessage(certId1.reason), true);
+            return;
+        }
         const base = await window.archinodeWithTimeout(
-            db.collection('brands').doc(currentUser.uid).get(), 10000);
-        if (!base || !base.exists) throw new Error('ARCHINODE_NO_BRAND_DOC');
+            db.collection('brands').doc(certUid).get(), 10000);
+        if (!base || !base.exists) {
+            /* B72-6ㄴ·B72-7: 여기서 던지면 ㄱ) 올린 파일이 **남고**
+               ㄴ) 띠가 「저장된 것은 없습니다」라고 **거짓말**한다(파일은 있다).
+               게다가 원인이 「브랜드 문서가 없다」라 **다시 눌러도 같은 실패**이고
+               누를 때마다 쓰레기 파일이 하나씩 더 생긴다. 치우고, 맞는 말을 한다. */
+            try { await window.archinodeWithTimeout(ref.delete(), 15000); }
+            catch (e3) { console.warn('[인증서] 올린 파일 치우기 실패', e3); }
+            pNote(document.documentElement.lang !== 'en'
+                ? '브랜드 정보를 찾지 못해 인증서를 등록하지 못했습니다. 올린 파일은 지웠습니다. 화면을 새로 고친 뒤 다시 시도해 주세요.'
+                : 'We could not find your brand record, so the certificate was not added. The uploaded file has been removed. Please reload this page and retry.', true);
+            return;
+        }
         const updatedCerts = [...((base.data() || {}).certifications || []), newCert];
 
         await window.archinodeWithTimeout(
-            db.collection('brands').doc(currentUser.uid).update({ certifications: updatedCerts }));
+            db.collection('brands').doc(certUid).update({ certifications: updatedCerts }));
         brandData.certifications = updatedCerts;
         renderCertList(updatedCerts);
 
