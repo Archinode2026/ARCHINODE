@@ -266,9 +266,15 @@ def main():
     #   `UP_CERT_TYPES` 를 선언만 하고 아무 데서도 쓰지 않았고, 실제 인증서
     #   문지기는 따로 있던 `CERT_OK` 였다. 즉 이 검사기가 **검사용 가짜 상수**를
     #   보고 통과했고 진짜 문지기는 눈 밖에 있었다. 쓰이지 않는 상수는 울린다.
+    # ★ B71-9(청동 71차): `read()` 는 `/* … */` 만 걷는다. 그래서 **`//` 줄 주석과
+    #   문자열**의 언급이 사용으로 세여, `// UP_CERT_TYPES 는 …` 한 줄만 적으면
+    #   아무도 안 쓰는 상수가 **거짓통과**했다 — B70-11 이 잡으려던 「검사용 가짜
+    #   상수」가 주석 한 줄로 되살아나는 길이었다. 둘 다 걷고 센다.
+    code_only = re.sub(r'(?m)^\s*//[^\n]*', ' ', portal)
+    code_only = re.sub(r'"[^"\n]*"|\'[^\'\n]*\'', ' ', code_only)
     for const in ('UP_IMG_TYPES', 'UP_CERT_TYPES', 'UP_IMG_MAX',
                   'UP_FILE_MAX', 'UP_BLOCKED'):
-        uses = len(re.findall(r'\b' + const + r'\b', portal))
+        uses = len(re.findall(r'\b' + const + r'\b', code_only))
         if uses <= 1:
             bad.append('%s 는 **선언만 되고 쓰이지 않는다** — 검사기를 만족시키는 '
                        '가짜 상수이고 진짜 문지기는 눈 밖에 있다' % const)

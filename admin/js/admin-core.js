@@ -210,6 +210,11 @@ function closeModal() {
 
 // ── 토스트 — 별도 페이지 5개의 showToast 와 같은 모양(#toast, .toast.show, kind: success|error) ──
 function showToast(msg, kind) {
+    /* ★ B71-1(청동 71차): 바닥 가운데는 **한 번에 하나**. 저장 실패 띠가 떠 있으면
+       치운다 — 그렇지 않으면 띠(z 100002)가 이 글을 **통째로 덮는다.** 실제로
+       그랬다: 인증서 잠금 안내가 띠 뒤에 가려 한 글자도 안 보였다.
+       ☆ 새 말이 이긴다. 손님이 방금 누른 것에 대한 답이 더 급하다. */
+    if (window.archinodeSaveClear) window.archinodeSaveClear();
     var el = document.getElementById('toast');
     if (!el) {
         el = document.createElement('div');

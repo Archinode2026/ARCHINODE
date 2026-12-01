@@ -27,7 +27,11 @@ SKIP_DIR = ('.git', 'node_modules', 'photos')
 SKIP_PATH = ('assets/vendor/',)
 SCRIPT = re.compile(r'<script\b.*?</script>', re.S | re.I)
 # 문자열 하나 — 줄을 넘지 않는 꼴만 본다(템플릿 리터럴은 따로 다루지 않는다)
-JS_STR = re.compile(r'"(?:[^"\\\n]|\\.)*"' + r"|'(?:[^'\\\n]|\\.)*'")
+# ★ B71-11(청동 71차): 백틱이 빠져 템플릿 리터럴을 못 봤다 — 실제 1건이 있었다
+#   (`tools/fix-magazine-blank.js` 의 glob 글자). `check-silent-write.py` 의
+#   `mask()` 는 백틱을 다루는데 이쪽만 빠져 있었다.
+JS_STR = re.compile(r'"(?:[^"\\\n]|\\.)*"' + r"|'(?:[^'\\\n]|\\.)*'"
+                    + r'|`(?:[^`\\]|\\.)*`')
 STYLE = re.compile(r'<style\b.*?</style>', re.S | re.I)
 HTML_COMMENT = re.compile(r'<!--.*?-->', re.S)
 ATTR = re.compile(r'''([A-Za-z_:][-\w:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)')''')
@@ -114,11 +118,30 @@ def main():
         #   여는 기호가 있는가」도 본다고 **약속했는데 그 검사가 코드에 없었다.**
         #   눈에 보이는 글에 여는 기호 하나만 있으면 16개 검사기가 그 뒤를 삼킨다.
         #   (지금 0건이지만, 머리글이 「본다」고 말하는 것은 사람을 안심시킨다.)
-        text_only = re.sub(r'<[^>]*>', ' ', t)
+        # ★ B71-10(청동 71차): 두 가지가 머리글과 달랐다.
+        #   ㄱ) 머리글은 「**짝 없는**」을 본다고 적었는데 코드는 하나라도 있으면
+        #      울렸다 — 설명 목적으로 **짝 맞춰** 적은 본문도 운다(멀쩡한 글을
+        #      막는 방향). HTML 주석 쪽은 흐름을 보는데 본문 쪽만 안 받았다.
+        #   ㄴ) 태그를 공백 **한 칸**으로 바꿔 줄바꿈을 지워, 보고하는 줄 번호가
+        #      실제보다 작았다. 속성 쪽은 `blank()` 로 줄을 보존한다.
+        text_only = re.sub(r'<[^>]*>', blank, t)
+        depth = 0
+        trouble, where = '', 0
         for tk in re.finditer(r'/\*|\*/', text_only):
-            ln = text_only[:tk.start()].count('\n') + 1
-            bad.append('%s:%d — **본문 글**에 블록 주석 기호가 있다 — '
-                       '눈에 보이는 글이 검사기의 주석 걷기를 연다' % (p, ln))
+            if tk.group(0) == '/*':
+                depth += 1
+                where = tk.start()
+            else:
+                depth -= 1
+                if depth < 0:
+                    trouble, where = '열리지 않은 채 닫는 기호가 먼저 나온다', tk.start()
+                    break
+        if not trouble and depth > 0:
+            trouble = '여는 기호가 닫히지 않은 채 끝난다'
+        if trouble:
+            ln = text_only[:where].count('\n') + 1
+            bad.append('%s:%d — **본문 글**의 블록 주석 기호가 어긋난다 — %s. '
+                       '눈에 보이는 글이 검사기의 주석 걷기를 연다' % (p, ln, trouble))
 
     # ★ B70-10ㄴ: `.js` 의 **문자열 안**도 본다. 16개 검사기 중 `.js` 도 걷는 것이
     #   있으므로, `'image/*'` 같은 문자열이 똑같이 눈을 가린다. 문자열 밖의
@@ -126,11 +149,17 @@ def main():
     js_strings = 0
     for p in js_files:
         raw = io.open(os.path.join(HERE, p), encoding='utf-8', errors='replace').read()
-        for m in JS_STR.finditer(raw):
+        # ★ B71-11 둘째 판: 주석을 **먼저** 걷는다. 안 걷으면 **주석 안의 글**이
+        #   문자열로 읽혀 거짓failure 가 난다(실측 6건 중 5건이 그랬다:
+        #   sentry-loader 의 URL 꼴, 내가 시험 파일에 적어 둔 설명문 등).
+        #   줄 수를 지키며 걷어 보고하는 줄 번호를 지킨다.
+        src = re.sub(r'/\*.*?\*/', blank, raw, flags=re.S)
+        src = re.sub(r'(?m)//[^\n]*', lambda m: ' ' * len(m.group(0)), src)
+        for m in JS_STR.finditer(src):
             val = m.group(0)[1:-1]
             js_strings += 1
             if '/*' in val or '*/' in val:
-                ln = raw[:m.start()].count('\n') + 1
+                ln = src[:m.start()].count('\n') + 1
                 bad.append('%s:%d — JS 문자열 안에 블록 주석 기호가 있다 (%s)'
                            % (p, ln, val[:40]))
 

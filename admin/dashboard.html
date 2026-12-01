@@ -1320,7 +1320,6 @@ function bindBillingBar(b, docId) {
                   : new Date(dateStr + 'T00:00:00' +
                              (typeof fpTzOffsetText === 'function' ? fpTzOffsetText() : '+09:00'));
             if (!d || isNaN(d.getTime())) { showToast(t('Check the date.', '날짜를 확인해 주세요.'), 'error'); return; }
-            if (isNaN(d.getTime())) { showToast(t('Check the date.', '날짜를 확인해 주세요.'), 'error'); return; }
             upd.paidUntil = firebase.firestore.Timestamp.fromDate(d);
         } else {
             upd.paidUntil = null;
@@ -1743,11 +1742,31 @@ async function updateDoc(collection, docId, status, reason, skipConfirm) {
            **공개 화면에 뜨는데**, 아래 `logAdmin` 에 닿지 못했으므로 **감사
            추적에는 그 처리가 없다.** A-770 이 세운 「안 된 일을 됐다고 적지
            않는다」의 거울상 — **「된 일을 안 적는다」**가 됐다.
-           ☆ 쓰기를 취소할 수는 없다. 할 수 있는 것은 **실제 상태를 다시 읽어
-             표에 보여 주는 것**이다. 그러면 어드민이 커밋 여부를 눈으로 본다.
-             (띠도 「저장됐는지 확인하지 못했습니다」로 바뀌었다.) */
+           ☆ 쓰기를 취소할 수는 없다. 할 수 있는 것은 표를 **다시 읽어 두는
+             것**이다.
+           ★★ B71-3(청동 71차) — 처음에는 `await loadAll()` 을 **맨몸으로** 불렀다.
+             이 분기에 들어온 전제가 「15초가 지나도 쓰기가 안 풀렸다」, 곧 연결이
+             멈춰 있다는 뜻인데, 바로 그 상태에서 `loadAll()` 안의 `get()` 들도
+             풀리지 않을 수 있다. 그러면 **아래 `throw err` 가 영영 실행되지 않고**
+             승인·반려 손잡이의 `catch` 도 안 불려 단추가 「처리 중…」에 영구히
+             잠긴다 — B69-1 이 고친 그 모양이 시간 제한 경로로 되돌아온다.
+             포털의 다시 읽기에는 같은 커밋이 울타리를 쳤는데(:1503) **어드민만
+             안 쳤다** — 사본이 갈린 자리였다.
+           ★★ B71-4(청동 71차) — 그리고 **이 다시 읽기는 「진실」이 아니다.**
+             ㄱ) `loadAll()` 은 `Promise.allSettled` 로 네 갈래의 거부를 삼키므로
+                 **던지지 않는다** — 아래 `catch (e2)` 는 거의 죽은 코드다.
+             ㄴ) 큐에 남은 쓰기는 Firestore 로컬 뷰에 **낙관적으로 이미
+                 적용**되어 있으므로, 캐시로 풀리는 `get()` 은 그 제품을
+                 `approved` 로 돌려준다. 즉 어드민이 보는 것은 **커밋 여부가
+                 아니라 자기 자신의 미커밋 쓰기**다. 「눈으로 확인한다」고 적으면
+                 거짓이고, 오히려 「됐다」고 오판하게 만든다.
+             ☆ 그래서 약속을 낮춘다: 표를 **최신으로 다시 그리기만** 하고,
+               커밋 여부는 **띠가 말하는 대로 새로 고쳐 확인**해야 한다.
+               띠 글이 이미 그렇게 말한다. */
         if (window.archinodeIsTimeout && window.archinodeIsTimeout(err)) {
-            try { await loadAll(); } catch (e2) { console.error('[심사] 다시 읽기 실패', e2); }
+            try {
+                await window.archinodeWithTimeout(loadAll(), 20000);
+            } catch (e2) { console.error('[심사] 다시 그리기 실패(또는 시간 제한)', e2); }
         }
         throw err;   // B69-1: 부르는 자리의 실패 갈래를 되살린다
     }

@@ -524,7 +524,12 @@
 <script src="../a11y-nav.js?v=20261113a"></script>
 <script src="../auth-ui.js"></script>
 <script>
+/* B71-12(청동 71차): `ms` 기본값이 없어 `archinodeWithTimeout(p)` 로 부르면
+   `setTimeout(fn, undefined)` = **0ms** 가 되어 쓰기가 매번 즉시 실패한다.
+   지금 모든 호출이 ms 를 넘기지만(확인: 15000·10000) 덫이라 막는다.
+   정본은 `loading-watchdog.js` 의 window.archinodeWithTimeout 이다. */
 function archinodeWithTimeout(promise, ms) {
+  ms = ms || 15000;
     return Promise.race([
         promise,
         new Promise(function(_, reject) { setTimeout(function () { reject(new Error('ARCHINODE_TIMEOUT')); }, ms); })

@@ -165,9 +165,12 @@
        했다. `permission-denied` 에서는 참이지만 시간 제한에서는 참이라고 보증할
        수 없다. 손님이 그 말을 믿고 다시 누르면 **두 번 저장된다.** */
     if (err && String(err.message || '') === 'ARCHINODE_TIMEOUT') {
+      /* ★ B71-13(청동 71차): 여기 마크다운 별표가 있었는데 `p.textContent` 로
+         넣으므로 손님 화면에 **별표째로** 보였다. 영문 갈래에는 없어 두 말이
+         다른 모양이었다. 이 띠는 공개 쪽에서도 뜬다. */
       return [ 'The service did not answer in time, so we could not confirm whether your '
                + 'change was saved. Reload this page to check before retrying.',
-               '서비스가 제때 답하지 않아 **저장됐는지 확인하지 못했습니다.** '
+               '서비스가 제때 답하지 않아 저장됐는지 확인하지 못했습니다. '
                + '다시 시도하기 전에 화면을 새로 고쳐 확인해 주세요.' ];
     }
     return [ 'We could not save your change. Nothing was saved — please retry.',
@@ -179,13 +182,41 @@
     return !!(err && String(err.message || '') === 'ARCHINODE_TIMEOUT');
   }
 
+  /* 「맨 위로」는 띠가 떠 있는 동안만 감춘다 — 치우면 되돌린다. */
+  function scrollTopBtn() {
+    return document.getElementById('scrollTop');
+  }
+
   function clear() {
     var b = document.getElementById('archinodeSaveBanner');
     if (b && b.parentNode) b.parentNode.removeChild(b);
+    var st = scrollTopBtn();
+    if (st && st.getAttribute('data-ac-hidden') === '1') {
+      st.removeAttribute('data-ac-hidden');
+      st.style.display = st.getAttribute('data-ac-prev-display') || '';
+      st.removeAttribute('data-ac-prev-display');
+    }
+  }
+
+  /* B71-1: 바닥 가운데는 **한 번에 하나**. 띠가 뜨면 그 자리의 다른 알림을 치운다.
+     ☆ 치우는 것이 거친 듯해도, 가려서 **읽을 수 없게** 두는 것보다 낫다 —
+       가려진 글은 없는 글이고, 치운 글은 적어도 바로 전에 읽혔다. */
+  function takeBottomSlot() {
+    var pn = document.getElementById('pNoteBox');          // 포털 pNote
+    if (pn && pn.parentNode) pn.parentNode.removeChild(pn);
+    var tst = document.getElementById('toast');             // 어드민·공개 토스트
+    if (tst && tst.classList) tst.classList.remove('show');
+    var st = scrollTopBtn();                                // 「맨 위로」(style.css:620 = 84px)
+    if (st && st.getAttribute('data-ac-hidden') !== '1') {
+      st.setAttribute('data-ac-prev-display', st.style.display || '');
+      st.setAttribute('data-ac-hidden', '1');
+      st.style.display = 'none';
+    }
   }
 
   function show(err, where) {
     clear();
+    takeBottomSlot();   /* B71-1 */
     var txt = why(err);
     var b = document.createElement('div');
     b.id = 'archinodeSaveBanner';
@@ -202,17 +233,25 @@
          「바닥에 뜨는 것은 --cc-h 를 쓸 것」을 재는 검사기가 없었다 —
          tools/check-bottom-overlays.py 를 새로 둔다. */
     b.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);' +
-      /* ★★ B70-2(청동 70차) — **어드민 토스트를 정확히 덮었다.** 어드민·내 계정·
-         포털은 쿠키 고지를 **싣지 않으므로** `var(--cc-h, 0px)` 가 0px 로 떨어져
-         띠가 `bottom:24px` 가 된다. `admin/admin.css:47` 의 `.adm-toast` 도
-         `bottom:24px` · `left:50%` · `translateX(-50%)` — **같은 자리, 같은 중심**
-         이고, 층이 띠 100002 대 토스트 2000 이라 불투명한 띠가 토스트를 **완전히
-         가렸다.** 게다가 B69-1 이 둘을 한 손으로 띄우게 만들었다(`updateDoc` 이
-         띠를 띄운 뒤 `throw` → 호출 자리가 `showToast`). 즉 **승인 실패 때마다
-         반드시 겹쳤고**, 「무엇이」 실패했는지 말하는 글은 토스트 쪽이었다.
-         ☆ 토스트는 3초 뒤 사라지고 띠는 닫을 때까지 남으므로, **띠를 토스트
-           위로** 올린다(토스트 높이 ~44px + bottom 24px → 84px 이면 비킨다). */
-      'bottom:min(calc(84px + var(--cc-h, 0px)), calc(100vh - 96px));' +
+      /* ★★★ B71-1·B71-8(청동 71차) — **기하로는 풀 수 없다.**
+         B70-2 는 어드민 토스트(bottom:24px)를 비키려고 띠를 84px 로 올렸다.
+         그런데 84px 에는 **둘이 더 있었다**:
+           · 포털 `pNote`(bottom:96px, z 9998) — 띠 높이가 최소 72px 이라
+             84~156px 을 차지해 pNote(96~147px)를 **통째로 삼켰다.** 가장 나쁜
+             길은 B70-1ㄴ 이 만든 잠금 안내다 — 「새로 고친 뒤 다시 시도해
+             주세요」가 **띠 뒤에 가려 한 글자도 안 보였다.**
+           · `style.css:620` `body .scroll-top { bottom: 84px }` — **하필 그 자리**다.
+         ☆☆ 그리고 이 저장소는 **그 좌표를 이미 적어 두었다.** A-435:
+           「A-411 에서 배지를 피하려고 올린 84px 자리가 하필 배너 한가운데다 —
+            화면에 고정 요소가 셋인데 **둘만 보고 자리를 정했다.**」
+           B70-2 도 둘(띠·어드민 토스트)만 보고 84px 을 골랐다. **같은 좌표에서
+           같은 잘못을 두 번 했다.**
+         ☆☆☆ 그래서 자리를 옮기는 대신 **규칙을 바꾼다**: 바닥 가운데는
+           **한 번에 하나만** 쓴다. 띠는 정본 자리(form-throttle.js 와 같은 꼴)로
+           돌아오고, 뜰 때 다른 바닥 알림을 치우고 「맨 위로」를 감춘다. 반대로
+           다른 알림이 뜰 때는 띠를 치운다 — **새 말이 이긴다.**
+           기하로 비키려 하면 네 번째 요소가 생길 때 또 틀린다. */
+      'bottom:min(calc(24px + var(--cc-h, 0px)), calc(100vh - 96px));' +
       /* 층 규약 — ★ B70-8(청동 70차): 전에 「토스트 100010」 한 줄로 적었는데
          그것은 **공개 쪽 하나의 사실**이다(form-throttle.js:324). 실제로는
          「토스트」가 세 자리에서 세 층이다:

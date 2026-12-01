@@ -26,8 +26,15 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RUNNER = os.path.join(HERE, 'tools', 'run-browser-checks.sh')
 SCRIPTS = os.path.join(HERE, 'scripts')
 # base URL 을 argv[1] 로 받는 꼴
+# ★★ B71-7(청동 71차): 처음 꼴은 **기본값이 있는 한 가지**만 봤다
+#   (`base = sys.argv[1] if len(sys.argv) > 1 else '…'`). 그래서 기본값 없이
+#   `base = sys.argv[1].rstrip('/')` 로 받는 셋을 **눈 밖에 두고** 「4개」라고
+#   찍었다 — A-777 의 머리글이 세운 보증이 셋에 대해 성립하지 않았고,
+#   A-764 의 교훈(무엇을 셌는지 말한다)에 그 숫자 자체가 어긋났다.
+#   그 셋은 포트를 바꾼 날 IndexError 로 터지므로 조용하지는 않지만,
+#   **실행기가 주소를 넘기는지**는 여전히 물어야 한다.
 WANTS_BASE = re.compile(
-    r"(?:BASE|base)\s*=\s*\(?\s*sys\.argv\[1\]\s+if\s+len\(sys\.argv\)\s*>\s*1\s*else")
+    r"(?:BASE|base)\s*=\s*\(?\s*sys\.argv\[1\]")
 
 
 def main():
@@ -39,6 +46,7 @@ def main():
     body = re.sub(r'^\s*#.*$', '', runner, flags=re.M)
 
     wants, called_with, called_bare, missing = [], [], [], []
+    not_called = []
     for f in sorted(os.listdir(SCRIPTS)):
         if not f.endswith('.py'):
             continue
@@ -50,7 +58,12 @@ def main():
         # 실행기가 이 스크립트를 부르는 줄들
         lines = [ln for ln in body.split('\n') if 'scripts/' + f in ln]
         if not lines:
-            continue                 # 실행기가 안 부르는 스크립트는 묻지 않는다
+            # ★ B71-7ㄴ: 전에는 **아무 말 없이** 건너뛰었다. 같은 저장소의
+            #   check-bottom-overlays.py 는 「묻지 않음: …」을 적어 두는데
+            #   이쪽은 적지 않아, 「약속만 한 검사」를 잡으려 만든 커밋에서
+            #   같은 모양이 남았다.
+            not_called.append(f)
+            continue
         for ln in lines:
             after = ln.split('scripts/' + f, 1)[1]
             if re.search(r'https?://|\$PORT|\$\{?BC_PORT', after):
@@ -66,6 +79,9 @@ def main():
         mark = '주소 넘김' if f in called_with else (
             '◀ 맨몸 호출' if f in called_bare else '실행기가 안 부른다')
         print('     %-34s %s' % (f, mark))
+    for f in not_called:
+        print('     묻지 않음: %s (실행기가 이름으로 부르지 않는다 — '
+              '묶음 반복문일 수 있다)' % f)
 
     if len(wants) < 3:
         print('◀ 자체검사: base URL 을 받는 스크립트가 %d개뿐 — 글을 못 읽고 있다'

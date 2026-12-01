@@ -121,7 +121,7 @@ function main() {
     fixed.push({ f, variant, before, after });
   }
 
-  console.log(`magazine/*.html ${files.length}건 — 정상 ${normal.length} · 잘림 ${fixed.length + skipped.length} (복구 ${WRITE ? '저장' : '가능'} ${fixed.length} · 건너뜀 ${skipped.length})`);
+  console.log(`magazine 의 쪽 ${files.length}건 — 정상 ${normal.length} · 잘림 ${fixed.length + skipped.length} (복구 ${WRITE ? '저장' : '가능'} ${fixed.length} · 건너뜀 ${skipped.length})`);
   console.log(`정상본: A=${REFS.A} · B=${REFS.B} · C=${REFS.C}`);
   for (const x of fixed) console.log(`  ${WRITE ? '복구' : '대상'} [${x.variant}] ${x.f}  줄 ${x.before}→${x.after}`);
   for (const x of skipped) console.log(`  건너뜀 ${x.f} — ${x.why}`);

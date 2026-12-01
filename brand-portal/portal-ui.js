@@ -98,6 +98,11 @@
      같은 부류다 — 막힌 손님은 왜 안 되는지 모른 채 다시 누른다. 네이티브 창
      대신 화면 위에 띄운다. 낭독기도 읽도록 role=status 를 단다. */
   function pNote(msg, isErr) {
+    /* ★ B71-1(청동 71차): 바닥 가운데는 **한 번에 하나**. 저장 실패 띠가 떠 있으면
+       치운다 — 그렇지 않으면 띠(z 100002)가 이 글을 **통째로 덮는다.** 실제로
+       그랬다: 인증서 잠금 안내가 띠 뒤에 가려 한 글자도 안 보였다.
+       ☆ 새 말이 이긴다. 손님이 방금 누른 것에 대한 답이 더 급하다. */
+    if (window.archinodeSaveClear) window.archinodeSaveClear();
     var old = document.getElementById('pNoteBox');
     if (old && old.parentNode) old.parentNode.removeChild(old);
     var box = document.createElement('div');

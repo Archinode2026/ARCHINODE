@@ -315,6 +315,11 @@
        화면 위로 잘렸다** — 320x400 에서 보이는 높이 85 중 32px, 320x256 에서는
        8px 만 남았다. 5초 안에 두 번 보낸 손님에게 그것이 유일한 안내인데 읽을 수가
        없어 또 누른다. 비키되 **화면을 벗어나지는 않게** 울타리를 둔다. */
+    /* B71-1: 바닥 가운데는 한 번에 하나 — 저장 실패 띠를 치운다.
+       띠(z 100002)가 이 알림(100010)보다 아래이긴 하지만, 띠가 더 높아
+       이 알림을 감싸 읽기 어렵게 만든다. 새 말이 이긴다. */
+    if (window.archinodeSaveClear) window.archinodeSaveClear();
+
     el.style.cssText = 'position:fixed;left:50%;bottom:min(calc(24px + var(--cc-h, 0px)), calc(100vh - 96px));transform:translateX(-50%);' +
       'background:#332e27;color:#fff;padding:10px 18px;border-radius:8px;font-size:0.85rem;' +
       /* A-633(브론즈 47차 N47-7): 이 알림이 쿠키 고지와 **같은 층(99999)** 이었다.

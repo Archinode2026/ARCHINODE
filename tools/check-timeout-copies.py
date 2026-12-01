@@ -26,13 +26,23 @@ CANON = 'loading-watchdog.js'
 BASELINE_COPIES = 8
 SKIP_DIR = ('.git', 'node_modules', 'photos')
 SKIP_PATH = ('assets/vendor/', 'tools/')
-DEF = re.compile(r'function\s+archinodeWithTimeout\s*\(')
+# ★ B71-12 둘째: `function` 꼴만 봤다. 아홉 번째 사본을
+#   `const archinodeWithTimeout = (p, ms) => …` 나 `var … = function …` 로 쓰면
+#   **깔축 8 이 울지 않고 뼈대 검사도 안 받았다** — 머리글의 「아홉 번째 사본은
+#   못 들어온다」가 꼴 하나에만 성립했다.
+DEF = re.compile(r'function\s+archinodeWithTimeout\s*\('
+                 r'|(?:const|let|var)\s+archinodeWithTimeout\s*=')
 # 뼈대 — 사본마다 꼭 있어야 하는 것들
 BONES = (
     ('Promise.race', re.compile(r'Promise\s*\.\s*race')),
     ('setTimeout', re.compile(r'setTimeout')),
     ('reject', re.compile(r'\breject\s*\(')),
     ('ARCHINODE_TIMEOUT', re.compile(r'ARCHINODE_TIMEOUT')),
+    # ★ B71-12(청동 71차): **기본 제한 시간**도 뼈대다. 사본 8개에 그것이 없어
+    #   `archinodeWithTimeout(p)` 로 부르면 `setTimeout(fn, undefined)` = **0ms** 가
+    #   되어 쓰기가 **매번 즉시** ARCHINODE_TIMEOUT 으로 실패한다. 지금 모든 호출이
+    #   ms 를 넘겨 잠복이었고, 「같은 뼈대다」라고 찍으면서 그 차이를 안 봤다.
+    ('기본 제한 시간', re.compile(r'ms\s*=\s*ms\s*\|\||ms\s*\|\|\s*\d|ARCHINODE_SAVE_TIMEOUT_MS')),
 )
 
 
@@ -84,7 +94,12 @@ def main():
             continue
         for m in DEF.finditer(t):
             copies.append(p)
+            # `const x = (a,b) => {` 꼴도 몸통을 중괄호로 자른다. 화살표 한 줄짜리
+            # (`=> Promise.race(...)`)는 중괄호가 없으므로 문장 끝까지 본다.
             b = body_of(t, m.end())
+            if not b:
+                e = t.find(';', m.end())
+                b = t[m.end():e if e > 0 else m.end() + 400]
             miss = [n for n, r in BONES if not r.search(b)]
             if miss:
                 bad.append('%s 의 사본에 뼈대가 빠졌다 — %s (정본과 다른 일을 한다)'

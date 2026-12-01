@@ -173,8 +173,34 @@ NOT_TEXT = re.compile(r'\$\{|@[A-Za-z0-9.-]+\.[A-Za-z]{2,}|^https?://')
 #   다른 요소가 하나라도 있으면 매치가 안 됐다** — `<button><i …></i>Delete</button>`
 #   을 전 꼴은 잡았는데(그 `>` 가 `</i>` 의 것이어도) 새 꼴은 놓쳤다.
 #   안쪽 요소를 허용한다. 지금 그 꼴은 0곳이지만(전·후 매치 수 비교로 확인) 잠복이다.
-BTN_TEXT = re.compile(r'<(?:button|a)\b([^>]*)>(?:\s*<[^>]*>)*\s*('
-                      + '|'.join(ACT_WORDS) + r')\s*(?:</[^>]*>\s*)*</(?:button|a)>')
+# ★★ B71-6(청동 71차): 안쪽 요소를 허용하려 넣은 `(?:\s*<[^>]*>)*` 가 **닫는
+#   태그와 다음 요소의 여는 태그까지** 삼켰다. 그래서 `<a>` 가 `<button>` 바로
+#   앞에 오면 `([^>]*)` 가 **`<a>` 의 속성**을 잡고 `data-ko` 검사가 **엉뚱한
+#   요소**를 봐서 거짓failure 가 났다(실측으로 두 꼴 확인). 어드민 표의 동작 단추
+#   묶음이 바로 그 꼴이다(`${viewBtn} ${pageBtn} <button …>`).
+#   ☆ 한 정규식으로 하려다 난 일이다. **여는 태그를 먼저 찾고, 그 요소의 안쪽을
+#     따로 본다** — 둘로 나누면 경계를 넘을 수 없다.
+BTN_OPEN = re.compile(r'<(button|a)\b([^>]*)>')
+ACT_ONLY = re.compile(r'^(?:\s*<[^>]*>)*\s*(' + '|'.join(ACT_WORDS)
+                      + r')\s*(?:</[^>]*>\s*)*$')
+
+
+def btn_hits(text):
+    """(열린태그 속성, 낱말, 자리) — 요소 경계를 넘지 않는다."""
+    out = []
+    for m in BTN_OPEN.finditer(text):
+        tag, attrs = m.group(1), m.group(2)
+        close = text.find('</' + tag, m.end())
+        if close < 0:
+            continue
+        nxt = text.find('<' + tag, m.end())
+        if 0 <= nxt < close:
+            continue                 # 같은 종류가 겹쳐 있다 — 안쪽은 다음 번에 본다
+        inner = text[m.end():close]
+        w = ACT_ONLY.match(inner)
+        if w:
+            out.append((attrs, w.group(1), m.start()))
+    return out
 
 # 저장값을 그대로 찍는 자리
 RAW_STATUS = [
@@ -245,12 +271,12 @@ def main():
         s = strip(raw, f.endswith('.js'))
         seen += 1
 
-        for m in BTN_TEXT.finditer(s):
-            if 'data-ko' in m.group(1):
+        for attrs, word, at in btn_hits(s):
+            if 'data-ko' in attrs:
                 continue                 # A-774: lang.js 가 바꿔 준다
-            line = s[:m.start()].count('\n') + 1
+            line = s[:at].count('\n') + 1
             problems.append('%s:%d — 단추 글자가 영문 그대로다 「%s」. '
-                            'admActText()/admActAttr() 를 지나게 하라' % (rel, line, m.group(2)))
+                            'admActText()/admActAttr() 를 지나게 하라' % (rel, line, word))
         # 한 줄에 두 꼴이 겹쳐 잡히면(class 속성과 글자) **한 번만** 말한다.
         # 같은 결함을 두 번 말하는 검사기는 사람을 대충 보게 만든다.
         hit_lines = set()

@@ -8,7 +8,12 @@
 
   // A-010(2026-11-03): Firestore 쓰기는 오프라인/연결 불안정 시 reject 없이 큐에서 무한 대기한다 —
   // try/catch/finally가 있어도 실패 갈래를 못 타 "Submitting..." 버튼에서 멈춘 것처럼 보였다.
+  /* B71-12(청동 71차): `ms` 기본값이 없어 `archinodeWithTimeout(p)` 로 부르면
+     `setTimeout(fn, undefined)` = **0ms** 가 되어 쓰기가 매번 즉시 실패한다.
+     지금 모든 호출이 ms 를 넘기지만(확인: 15000·10000) 덫이라 막는다.
+     정본은 `loading-watchdog.js` 의 window.archinodeWithTimeout 이다. */
   function archinodeWithTimeout(promise, ms) {
+    ms = ms || 15000;
     return Promise.race([
       promise,
       new Promise((_, reject) => setTimeout(() => reject(new Error('ARCHINODE_TIMEOUT')), ms))

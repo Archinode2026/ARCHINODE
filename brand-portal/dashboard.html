@@ -1414,6 +1414,22 @@ document.getElementById('addCertBtn').addEventListener('click', async () => {
         return;
     }
 
+    /* ★★★ B71-2(청동 71차) — **잠금이 삭제만 막고 추가는 안 막았다.**
+       잠금의 근거는 「묵은 `brandData` 로 두 번째 쓰기를 계산하면 지운 것이
+       되살아난다」인데, 추가도 **똑같이 묵은 `brandData.certifications` 에서**
+       배열을 만든다. 그래서 막아야 할 연산이 막히지 않은 채 남았다:
+         [A,B,C] → A 삭제(큐에 [B,C]) → 다시 읽기 실패 → 잠금
+         → **추가** D → 큐에 [A,B,C,D] → 복구 → 최종 [A,B,C,D]
+       **삭제가 통째로 무효가 된다** — 주석이 적어 둔 시나리오보다 나쁘다.
+       ☆ 그래서 쓰기 전에 **서버에서 다시 읽어** 그 값에 더한다. 다시 읽기가
+         안 되면 쓰지 않는다 — 묵은 사본으로 쓰는 것보다 안 쓰는 쪽이 안전하다. */
+    if (bpCertLocked) {
+        pNote(document.documentElement.lang !== 'en'
+            ? '인증서 목록을 서버에서 다시 읽지 못했습니다. 화면을 새로 고친 뒤 다시 시도해 주세요.'
+            : 'We could not re-read your certificate list. Please reload this page and retry.', true);
+        return;
+    }
+
     /* A-774: 형식은 봤는데 **용량은 안 봤다.** storage.rules 는 50MB 아래만 받는다. */
     if (file.size >= UP_FILE_MAX) {
         pNote(document.documentElement.lang !== 'en'
@@ -1442,7 +1458,12 @@ document.getElementById('addCertBtn').addEventListener('click', async () => {
         const fileUrl = await window.archinodeWithTimeout(ref.getDownloadURL(), 30000);
 
         const newCert = { name, issuer, fileUrl, issuedAt: new Date().toISOString().slice(0, 7) };
-        const updatedCerts = [...(brandData.certifications || []), newCert];
+        /* B71-2: 묶을 밑감을 **서버에서** 가져온다. 화면 사본은 지난 실패 뒤
+           낡아 있을 수 있고, 그것에 더하면 지운 것이 되살아난다. */
+        const base = await window.archinodeWithTimeout(
+            db.collection('brands').doc(currentUser.uid).get(), 10000);
+        if (!base || !base.exists) throw new Error('ARCHINODE_NO_BRAND_DOC');
+        const updatedCerts = [...((base.data() || {}).certifications || []), newCert];
 
         await window.archinodeWithTimeout(
             db.collection('brands').doc(currentUser.uid).update({ certifications: updatedCerts }));
@@ -1502,8 +1523,13 @@ async function deleteCertification(index) {
         try {
             const fresh = await window.archinodeWithTimeout(
                 db.collection('brands').doc(currentUser.uid).get(), 10000);
-            const d = fresh && fresh.exists ? (fresh.data() || {}) : {};
-            brandData.certifications = d.certifications || [];
+            /* ★ B71-15(청동 71차): 전에는 `exists` 가 거짓이면 `{}` 로 떨어져
+               `certifications` 를 **빈 배열로** 덮었다. 아무것도 지워지지 않았는데
+               목록이 통째로 빈 것처럼 보이고, 잠그지도 않으니 그 뒤의 추가가
+               하나만 써서 **전부 날린다.** 「문서가 없다」는 「인증서가 없다」가
+               아니라 **읽지 못했다**로 다뤄야 한다. */
+            if (!fresh || !fresh.exists) throw new Error('ARCHINODE_NO_BRAND_DOC');
+            brandData.certifications = (fresh.data() || {}).certifications || [];
             renderCertList(brandData.certifications);
         } catch (e2) {
             console.error('[인증서] 다시 읽기 실패', e2);

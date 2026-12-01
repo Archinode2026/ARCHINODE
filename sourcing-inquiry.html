@@ -403,7 +403,12 @@ fadeEls.forEach(el => fadeObs.observe(el));
 
 // ── 소싱 문의 제출 ──
 // A-333: A-010 의 타임아웃 가드. 다른 폼 4곳과 같은 구현.
+/* B71-12(청동 71차): `ms` 기본값이 없어 `archinodeWithTimeout(p)` 로 부르면
+   `setTimeout(fn, undefined)` = **0ms** 가 되어 쓰기가 매번 즉시 실패한다.
+   지금 모든 호출이 ms 를 넘기지만(확인: 15000·10000) 덫이라 막는다.
+   정본은 `loading-watchdog.js` 의 window.archinodeWithTimeout 이다. */
 function archinodeWithTimeout(promise, ms) {
+  ms = ms || 15000;
   return Promise.race([
     promise,
     new Promise(function(_, reject) { setTimeout(function () { reject(new Error('ARCHINODE_TIMEOUT')); }, ms); })

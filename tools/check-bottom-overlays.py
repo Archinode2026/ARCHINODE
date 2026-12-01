@@ -144,6 +144,35 @@ def main():
                             '고지(99999)보다 위(z-index %d)인데 고지를 비키지 '
                             '않는다 — CSS·style 쪽' % z))
 
+    # ★★★ B71-1(청동 71차) — **기하로 비키는 것은 네 번째 요소에서 또 틀린다.**
+    #   A-435: 「화면에 고정 요소가 셋인데 **둘만 보고 자리를 정했다**」. B70-2 가
+    #   같은 좌표(84px)에서 같은 잘못을 반복했다. 그래서 규칙을 바꿨다 —
+    #   **바닥 가운데는 한 번에 하나만 쓴다.**
+    #   그 규칙을 지키는 두 방향을 잰다:
+    #     ㄱ. 저장 실패 띠가 뜰 때 다른 바닥 알림을 치우는가(takeBottomSlot)
+    #     ㄴ. 다른 바닥 알림이 뜰 때 띠를 치우는가(archinodeSaveClear)
+    #   ㄴ 를 재는 것이 핵심이다 — 네 번째 알림이 **치우지 않고** 들어오면
+    #   띠 뒤에 가려 **없는 글**이 된다.
+    NOTIFIERS = {
+        'brand-portal/portal-ui.js': 'pNote — 포털의 알림',
+        'admin/js/admin-core.js': 'showToast — 어드민 토스트',
+        'form-throttle.js': '폼 던지기 알림',
+    }
+    wd = io.open(os.path.join(HERE, 'loading-watchdog.js'),
+                 encoding='utf-8', errors='replace').read()
+    for need, why in (('pNoteBox', '포털 pNote'),
+                      ("getElementById('toast')", '토스트'),
+                      ("getElementById('scrollTop')", '맨 위로')):
+        if need not in wd:
+            bad.append(('loading-watchdog.js', '-',
+                        '띠가 뜰 때 %s 를 치우지 않는다 — 가려서 못 읽게 된다' % why))
+    for f, why in NOTIFIERS.items():
+        t = io.open(os.path.join(HERE, f), encoding='utf-8', errors='replace').read()
+        if 'archinodeSaveClear' not in t:
+            bad.append((f, '-', '%s 가 뜰 때 저장 실패 띠를 치우지 않는다 — '
+                                '띠 뒤에 가려 **없는 글**이 된다' % why))
+    print('바닥 알림 %d종이 띠를 치운다 · ' % len(NOTIFIERS), end='')
+
     print('바닥 겹칩 판정 %d곳(JS) · %d곳(CSS·style) · '
           '고지와 함께 실리지 않아 묻지 않은 파일 %d개 · 면제 %d개'
           % (judged, css_judged, len(skipped_no_banner), len(EXEMPT)))
