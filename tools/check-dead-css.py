@@ -35,10 +35,10 @@ SKIP_DIRS = {'.git', 'node_modules', 'docs', 'tests', '.netlify', 'dist', 'archi
 SKIP_PATH = ('assets/vendor/',)
 
 # ★ 울타리(ratchet). 오늘 남은 수다 — **늘면 우고, 줄면 이 수를 낮추라고 운다.**
-#   138개가 남은 상태로 검사를 그냥 실패로 두면 `check-all` 전제가 늘 붉은채가 되고,
+#   한때 138개가 남은 상태로 검사를 그냥 실패로 두면 `check-all` 전제가 늘 붉은채가 되고,
 #   그러면 다음 사람이 **검사 전제를 안 본다.** 그래서 「더 늘지 않는다」만 지킨다.
 #   줄었을 때도 우는 까닭: 울타리가 제저로 훨렁해지면 울타리가 아니다(A-731).
-BASELINE = 138
+BASELINE = 0
 
 # 일부러 남긴 것 — **까닭과 함께**
 KEEP = {
@@ -204,7 +204,9 @@ def main():
     print('죽은 선택자 — CSS 정의 %d개 · 쓰는 클래스 %d개 · 동적 접두사 %d개(%s)'
           % (len(defined), len(used), len(prefixes), ', '.join(sorted(prefixes))))
     print('   일부러 남긴 것 %d개 · 라이브러리 접두사 %d종' % (len(KEEP), len(VENDOR_PREFIX)))
-    if not dead:
+    # ★ 전에는 여기서 바로 통과를 돌려 **울타리를 지나치는 길**이 있었다 —
+    #   줄었는데도 BASELINE 을 낮추라고 울지 않았다. 막았다.
+    if not dead and BASELINE == 0:
         print('결과: 통과 — 쓰이지 않는 선택자가 없다')
         return 0
     # ★ 울타리 — 늘었는지 줄었는지만 본다
@@ -224,6 +226,8 @@ def main():
     byfile = {}
     for c, where in dead:
         byfile.setdefault(where[0], []).append(c)
+    if not dead:
+        return 0
     print('\n쓰이지 않는 선택자 %d개 — 파일별:' % len(dead))
     for f in sorted(byfile, key=lambda k: -len(byfile[k])):
         cs = byfile[f]

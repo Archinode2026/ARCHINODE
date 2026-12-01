@@ -6,7 +6,8 @@
 영어 'No image' 였다(번역조차 없었다). 사본이 갈리면 하나만 고쳐진다 —
 그게 이 저장소에서 반복된 실패다(A-458 · A-460).
 """
-import io, os, sys, re
+import io
+import re, os, sys, re
 
 SNIP = ('<span class="noimg"><i class="fas fa-image" aria-hidden="true"></i>'
         '<span data-en="Photo coming soon" data-ko="사진 준비 중">'
@@ -40,9 +41,17 @@ for rel, want in sorted(EXPECT.items()):
 
 # style.css 의 규칙이 살아 있나
 css = io.open(os.path.join(ROOT, 'style.css'), encoding='utf-8').read()
-for sel in ('body .noimg, body .cp-noimg {', 'body .noimg > span, body .cp-noimg > span {'):
-    if sel not in css:
-        bad.append('style.css — 규칙이 없다: %s' % sel)
+# ★ A-756(2026-12-01): 전엔 선택자 **글자 전부**를 못 박았다 —
+#   `'body .noimg, body .cp-noimg {'`. 그런데 `.cp-noimg` 는 **어느 마크업에도
+#   없는 죽은 선택자**여서 A-756 에서 쏸토 목록에서 뻐진 것인다.
+#   그러자 이 검사가 울었다 — **지킬 것은 「자리가 꾸밈을 갖는다」이지
+#   「쏸토 짝이 그대로에 있다」가 아니다.** 쏸토 목록은 살아 있는 것이
+#   들고 나가면 바뀜다. 그래서 「`.noimg` 를 꾸밈는 규칙이 두 개 있는가」로
+#   봀어 물는다. ☆ 배운 것: **못박기는 몸이 아니라 끄을 봇다.**
+for what, pat in (('자리 꾸밈', r'(^|,|\})\s*body\s+\.noimg\s*(,[^{]*)?\{'),
+                  ('속 글자 꾸밈', r'(^|,|\})\s*body\s+\.noimg\s*>\s*span\s*(,[^{]*)?\{')):
+    if not re.search(pat, css, re.M):
+        bad.append('style.css — `.noimg` 의 %s 규칙이 없다' % what)
 
 print('검사함  「사진 없음」 자리 사본 %d개 · style.css 규칙 2개'
       % sum(EXPECT.values()))
