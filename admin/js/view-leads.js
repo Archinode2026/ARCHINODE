@@ -104,17 +104,37 @@ function lead_toDate(v) {
     return isNaN(d.getTime()) ? null : d;
 }
 
-/* 제출일 **다음** 영업일부터 오늘까지 센다. 월요일 제출이면 화=1 … 월=5. */
+/* ★ A-760(B67-1 과 같은 뿌리, 2026-12-01): 어떤 순간이든 **서울에서 그 날 0시**를
+   가리키는 날 표식으로 바꾼다. 전에는 `getFullYear()`·`getMonth()`·`getDate()` 로
+   잘라서 **보는 사람의 시간대**가 날짜를 바꿨다 — 한국 토요일 01:00 접수가
+   UTC 에서는 금요일이고, 그러면 영업일 세기가 하루 어긋난다. 브론즈 67차는
+   「어드민도 한국이니 지금은 영향 없음」이라 적었고 그 말은 맞다. 그런데
+   **시험이 그 틈 때문에 결정적이지 못했다**(컨테이너는 UTC 라 토→월이 0으로
+   나왔다). 재는 곳의 시간대가 답을 바꾸면 재는 것을 믿을 수 없다.
+   ☆ `free-period.js` 의 `fpDay` 와 **같은 기준**이다. 그 파일이 실려 있으면
+     그것을 쓰고, 없으면 같은 계산을 여기서 한다 — 어드민은 늘 싣지만
+     이 파일만 올려 시험하는 자리가 있어서다. */
+var LEAD_TZ_MIN = 9 * 60;      /* Asia/Seoul — free-period.js 의 FP_TZ_MIN 과 같아야 한다 */
+function lead_dayKey(v) {
+    if (typeof fpDay === 'function') return fpDay(v);
+    var d = lead_toDate(v);
+    if (!d) return null;
+    var t = new Date(d.getTime() + LEAD_TZ_MIN * 60000);
+    return new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate()));
+}
+
+/* 제출일 **다음** 영업일부터 오늘까지 센다. 월요일 제출이면 화=1 … 월=5.
+   요일도 서울 기준으로 본다(표식이 UTC 자정이므로 `getUTCDay`). */
 function lead_bizDaysSince(from, now) {
-    var a = lead_toDate(from), b = now || new Date();
-    if (!a) return null;
-    var cur = new Date(a.getFullYear(), a.getMonth(), a.getDate());
-    var end = new Date(b.getFullYear(), b.getMonth(), b.getDate());
-    if (end < cur) return 0;                       // 미래 날짜 — 0 으로 둔다
+    var cur = lead_dayKey(from);
+    if (!cur) return null;
+    var end = lead_dayKey(now || new Date());
+    if (!end || end.getTime() < cur.getTime()) return 0;   // 미래 날짜 — 0 으로 둔다
+    cur = new Date(cur.getTime());
     var n = 0, guard = 0;
-    while (cur < end && guard++ < 4000) {
-        cur.setDate(cur.getDate() + 1);
-        var dow = cur.getDay();
+    while (cur.getTime() < end.getTime() && guard++ < 4000) {
+        cur.setUTCDate(cur.getUTCDate() + 1);
+        var dow = cur.getUTCDay();
         if (dow !== 0 && dow !== 6) n++;
     }
     return n;
@@ -458,8 +478,41 @@ function lead_dueHtml(it) {
    ★ 성공 토스트를 **먼저** 띄우고 메일을 나중에 부른다 — 거꾸로 놓으면 경고가
      초록 토스트에 덮인다(A-740 ② 에서 자문 화면이 그랬다). */
 var LEAD_REPLY_SUBJECT_MAX = 190;
+
+/* ★ B67-13(브론즈 67차, 2026-12-01): 답변 칸·단추를 그리는 조건은
+   **쓸 수 있는 이메일이 있나** 하나뿐인데(`leadReplyTo`), 그 안의 글은 전부
+   **소싱 고정**이었다 — 제목 「Re: your sourcing inquiry」, 본문 「Thank you for
+   your sourcing inquiry. Here is what we found:」, 어드민 안내 「영업일 5일 이내 회신」.
+   `LEAD_TYPES` 는 다섯이고, 기한을 약속한 것은 `LEAD_SLA_BIZDAYS` 가 말하듯
+   **소싱 하나뿐**이다. 그래서 샘플을 요청한 건축가가 「Re: your **sourcing
+   inquiry**」를 받았다 — 자기가 보낸 것과 다른 이름으로 불리고, 「we found」가
+   무엇을 찾았다는 것인지 맥락이 안 맞는다.
+   ☆ **A-748 이 바로 이 파일에서 같은 실수를 피했다** — `lead_dueHtml` 은 기한 없는
+     유형에 「이 유형에는 약속한 응답 기한이 없습니다」를 띄우고, A-748 줄이
+     「**약속하지 않은 기한을 화면이 만들어 내지 않게 한다**」를 교훈으로 적었다.
+     이틀 뒤 A-749 가 그 바로 위 18줄에 「영업일 5일 이내 회신」을 **모든 유형에**
+     박았다. **교훈을 적어 둔 파일 안에서 교훈이 안 지켜졌다**(A-717 모양). */
+var LEAD_REPLY_WORDS = {
+    'quote':          { subj: 'Re: your quote request',
+                        open: 'Thank you for your request for a quote. Here is what we have:' },
+    'sample-request': { subj: 'Re: your sample request',
+                        open: 'Thank you for your sample request. Here is where it stands:' },
+    'brand-inquiry':  { subj: 'Re: your inquiry',
+                        open: 'Thank you for your inquiry. Here is what we can tell you:' },
+    'sourcing':       { subj: 'Re: your sourcing inquiry',
+                        open: 'Thank you for your sourcing inquiry. Here is what we found:' },
+    'dealer':         { subj: 'Re: your dealer enquiry',
+                        open: 'Thank you for getting in touch about dealer coverage. Here is what we have:' }
+};
+/* 모르는 유형에는 **중립** 문구를 쓴다 — 지어낸 이름으로 부르지 않는다 */
+var LEAD_REPLY_FALLBACK = { subj: 'Re: your message', open: 'Thank you for getting in touch. Here is our reply:' };
+function lead_replyWords(it) {
+    var k = String((it && it.type) || '');
+    return LEAD_REPLY_WORDS[k] || LEAD_REPLY_FALLBACK;
+}
+
 function lead_replySubject(it) {
-    var s = '[ARCHINODE] Re: your sourcing inquiry';
+    var s = '[ARCHINODE] ' + lead_replyWords(it).subj;
     var c = String((it && (it.company || it.productName)) || '').replace(/\s+/g, ' ').trim();
     if (c) s += ' — ' + c;
     return s.length > LEAD_REPLY_SUBJECT_MAX ? s.slice(0, LEAD_REPLY_SUBJECT_MAX - 1) + '…' : s;
@@ -475,7 +528,7 @@ function lead_sendReply(it, to) {
     function unlock() { lead_state.replying = false; if (btn) btn.disabled = false; }
 
     var lines = ['Dear ' + String((it && it.name) || 'there') + ',', ''];
-    lines.push('Thank you for your sourcing inquiry. Here is what we found:');
+    lines.push(lead_replyWords(it).open);     /* B67-13: 유형에 맞는 첫 줄 */
     lines.push('');
     lines.push(body);
     lines.push('', 'If you have further questions, write to office@archinode.org.', '',
@@ -490,14 +543,29 @@ function lead_sendReply(it, to) {
         to: to,
         message: { subject: lead_replySubject(it), text: lines.join('\n') }
     });
-    batch.update(ref, {
-        status: 'contacted',
+    /* ★ B67-14(브론즈 67차): 전에는 **지금 상태를 안 보고** `contacted` 로 못 박았다.
+       `LEAD_STATUSES` 차례는 `new → assigned → contacted → shipped → closed → spam` 이다.
+       그래서 `shipped`(샘플 발송함) 리드에 답변을 보내면 상태가 **뒤로 갔다** —
+       「발송함」이라는 사실이 지워지고, 배정 브랜드가 포털에서 보는 상태도 뒤로 간다.
+       A-722 가 넣은 `shipped` 의 뜻이 사라진다.
+       ☆ 포털 쪽은 A-730 ②ⓐ 로 「지금 상태가 선택지에 남는가」를 유형×상태 전수로
+         막아 뒀는데 **어드민의 이 길은 그 밖이었다.**
+       ☆☆ `contacted` 보다 **앞선** 상태일 때만 올린다. 뒤선 상태(`shipped`·`closed`·
+         `spam`)는 그대로 둔다 — 답변을 보낸 사실은 `repliedAt` 이 말한다. */
+    var LEAD_ORDER = ['new', 'assigned', 'contacted', 'shipped', 'closed', 'spam'];
+    var curIdx = LEAD_ORDER.indexOf(String((it && it.status) || 'new'));
+    if (curIdx < 0) curIdx = 0;                         /* 모르는 값은 맨 앞으로 */
+    var upd = {
         repliedAt: firebase.firestore.FieldValue.serverTimestamp(),
         updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-    });
+    };
+    var advance = curIdx < LEAD_ORDER.indexOf('contacted');
+    if (advance) upd.status = 'contacted';
+    batch.update(ref, upd);
     batch.commit().then(function () {
         unlock();
-        it.status = 'contacted'; it.repliedAt = new Date(); it.updatedAt = new Date();
+        if (advance) it.status = 'contacted';
+        it.repliedAt = new Date(); it.updatedAt = new Date();
         showToast(t('Reply sent to the customer', '손님에게 답변을 보냈습니다'), 'success');
         closeModal();
         leads_draw();
@@ -780,9 +848,15 @@ async function lead_view(id) {
         +   '<textarea id="ldReply" rows="5" maxlength="4000" placeholder="'
         +     escapeAttr(t('Korean distribution / alternative brands / lead time / rough unit price',
                            '한국 유통 여부 · 대안 브랜드 · 리드타임 · 개략 단가')) + '"></textarea>'
-        +   '<small class="adm-log-sub">'
-        +     escapeHtml(t('Promised on the public page: a reply within 5 business days.',
-                           '공개 페이지가 약속한 것: 영업일 5일 이내 회신.')) + '</small>'
+        /* B67-13: 기한을 **약속한 유형에만** 적는다. `LEAD_SLA_BIZDAYS` 가 정본이다 —
+           수를 글자로 또 적으면 갈라진다(A-498·A-720). */
+        +   (LEAD_SLA_BIZDAYS[String(it.type || '')]
+               ? ('<small class="adm-log-sub">'
+                  + escapeHtml(t('Promised on the public page: a reply within '
+                                   + LEAD_SLA_BIZDAYS[String(it.type || '')] + ' business days.',
+                                 '공개 페이지가 약속한 것: 영업일 '
+                                   + LEAD_SLA_BIZDAYS[String(it.type || '')] + '일 이내 회신.')) + '</small>')
+               : '')
         /* A-749: **담은 것은 읽어야 한다.** `resolutionType` 을 담고 어느 화면도
            안 읽어서 「메일이 나갔나」를 사후에 못 보던 일이 있었다(브론즈 64차 B64-11).
            같은 실수를 하지 않는다 — 보낸 사실과 시각을 여기서 보인다. */
