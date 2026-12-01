@@ -950,8 +950,11 @@ async function submitNotify(e) {
     await window.archinodeWithTimeout(
       (ntKey && ntKey.indexOf('/') === -1 && ntKey.length <= 400)
         ? ntCol.doc(ntKey).set(ntDoc)
-        : ntCol.add(ntDoc),
-      15000);   /* B72-11 */
+        /* ★ B73-11(청동 73차): 15000 을 손으로 적어 두면 정본
+           `ARCHINODE_SAVE_TIMEOUT_MS`(loading-watchdog.js)를 바꾸는 날 이 쪽만
+           15초에 남는다 — 호출 자리의 맨값은 어떤 검사기도 정본과 맞대지 않아
+           **조용히 갈린다.** 생략하면 파수꾼의 정본 상수를 쓴다. */
+        : ntCol.add(ntDoc));   /* B72-11 */
     document.getElementById('notifyForm').style.display = 'none';
     document.getElementById('notifyMsg').style.display = 'block';
   } catch (err) {
@@ -963,10 +966,23 @@ async function submitNotify(e) {
       return false;
     }
     /* A-440 · A-497 — 검수대장 */
+    /* ★★ B73-5(청동 73차) — **B70-1ㄷ 이 금지한 말을 이 쪽이 하고 있었다.**
+       B72-11 이 이 쪽에 시간 제한을 처음 달았는데 `ARCHINODE_TIMEOUT` 에는
+       `code` 가 없어 아래 기본 갈래로 떨어져 「신청하지 못했습니다」라고 했다.
+       그런데 A-010 대로 **진 쪽의 쓰기는 취소되지 않는다** — 연결이 돌아오면
+       큐에 남은 `set` 이 그대로 커밋된다. 즉 「안 됐다」가 아니라 **「모른다」**다.
+       손님이 그 말을 믿고 다시 누르면 두 번 신청된다.
+       ☆ 판정 도구는 `window.archinodeIsTimeout` — A-783 이 파수꾼에 올려
+         두었고, 위 B73-4 의 되돌림으로 파수꾼이 없어도 선다. */
     var dpMsg = document.getElementById('notifyMsg');
     if (dpMsg) {
-        var dpEn = 'We could not sign you up. Please try again in a moment.';
-        var dpKo = '신청하지 못했습니다. 잠시 후 다시 시도해 주세요.';
+        var dpTo = !!(window.archinodeIsTimeout && window.archinodeIsTimeout(err));
+        var dpEn = dpTo
+            ? 'The service did not answer in time, so we could not confirm whether your request went through. Reload this page to check before retrying.'
+            : 'We could not sign you up. Please try again in a moment.';
+        var dpKo = dpTo
+            ? '서비스가 제때 답하지 않아 신청이 접수됐는지 확인하지 못했습니다. 다시 시도하기 전에 화면을 새로 고쳐 확인해 주세요.'
+            : '신청하지 못했습니다. 잠시 후 다시 시도해 주세요.';
         dpMsg.setAttribute('data-en', dpEn);
         dpMsg.setAttribute('data-ko', dpKo);
         /* A-592: 살아 있는 영역은 글이 바뀔 때 보이고 있어야 읽힌다 */ dpMsg.style.display = 'block';
@@ -988,6 +1004,22 @@ async function submitNotify(e) {
        window.archinodeWithTimeout 과 저장 실패 띠가 함께 있다.
      ☆☆ defer 를 붙이지 않는다 — 인라인 손잡이가 그 함수를 쓴다. -->
 <script src="loading-watchdog.js?v=20261111a"></script>
+<!-- ★★ B73-4(청동 73차): **B70-14 의 되돌림이 이 쪽에만 없었다.**
+     B72-11 이 이 쪽을 「정본 전역을 쓰는 네 번째 쪽」으로 만들면서 그 네 줄을
+     빼먹었다. 위 파일 하나가 404·차단·배포 경합으로 안 받아지면
+     `window.archinodeWithTimeout` 이 undefined → TypeError 로 **Notify 쓰기가
+     아예 시작되지 않는다.** 나머지 여덟 쪽은 각자 사본을 들고 있어 무사했고,
+     되돌림도 사본도 없는 쪽은 여기 하나였다.
+     ☆ 이 쪽에는 #loadingScreen·#loadingState·#profileLoading 이 하나도 없어
+       로딩 감시견도 울지 않는다 — 즉 **아무 신호가 없다.**
+     ☆☆ admin/dashboard.html · auth/profile.html · brand-portal/dashboard.html
+       과 **같은 네 줄**이다. -->
+<script>
+window.archinodeWithTimeout = window.archinodeWithTimeout || function (p) { return p; };
+window.archinodeSaveFailed = window.archinodeSaveFailed || function (err, where) { try { console.error('[save] ' + (where || '?'), err); } catch (e) {} };
+window.archinodeSaveClear = window.archinodeSaveClear || function () {};
+window.archinodeIsTimeout = window.archinodeIsTimeout || function (err) { return !!(err && String(err.message || '') === 'ARCHINODE_TIMEOUT'); };
+</script>
 <script src="cookie-consent.js?v=20260630" defer></script>
 <script src="analytics-loader.js?v=20260630" defer></script>
 <script src="sentry-loader.js?v=20260630" defer></script>

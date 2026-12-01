@@ -976,6 +976,26 @@ function bpIdentityMessage(reason) {
 }
 window.bpIdentity = bpIdentity;
 window.bpIdentityMessage = bpIdentityMessage;
+
+/* ★★ B73-3(청동 73차) — **올린 파일 치우기는 거부될 수 있다.**
+   인증서 추가가 실패하면 스토리지에 먼저 올라간 파일을 `ref.delete()` 로
+   치우는데, 신원이 어긋난 갈래에서는 지우려는 경로가
+   `certifications/{옛uid}/…` 이고 storage.rules 가
+   `allow delete: if isOwner(uid) || isAdmin()` 이므로 **반드시 거부된다.**
+   그런데 거부를 `console.warn` 으로 삼키고 손님에게는 「저장된 것은
+   없습니다」라고 말했다 — 파일은 남아 있는데 없다고 말한 것이다.
+   ☆ 치웠는지를 **돌려주고**, 말은 그 결과를 따라 하게 한다. 단정하지 않는
+     것이 요점이다 — A-770 의 「모르면 모른다고 말한다」와 같은 규칙이다. */
+async function bpCertCleanup(ref) {
+    try { await window.archinodeWithTimeout(ref.delete(), 15000); return true; }
+    catch (e3) { console.warn('[인증서] 올린 파일 치우기 실패', e3); return false; }
+}
+function bpCertLeftover(removed) {
+    const ko = document.documentElement.lang !== 'en';
+    if (removed) return ko ? ' 올린 파일은 지웠습니다.' : ' The uploaded file has been removed.';
+    return ko ? ' 올린 파일은 서버에 남아 있을 수 있습니다 — office@archinode.org 으로 알려 주시면 치워 드립니다.'
+              : ' The uploaded file may still be on our server — email office@archinode.org and we will remove it.';
+}
 let brandData = null;
 
 // A-030: 브랜드 포털에서 사용자 입력(제품명·설명·태그·article content 등)을 그대로
@@ -1441,6 +1461,30 @@ document.getElementById('addCertBtn').addEventListener('click', async () => {
     }
 
     const btn = document.getElementById('addCertBtn');
+    /* ★★ B73-2(청동 73차) — **A-783 이 바로 위 B70-4 가 고친 것을 되돌려 놓았다.**
+       A-783 이 이 `try` 안에 `return` 을 세 개 넣었는데(신원 1차·2차·브랜드 문서
+       없음), `try` 안에서 `return` 하면 `catch` 를 거치지 않으므로 `try/catch`
+       **밖**에 있던 두 줄(`btn.disabled = false` + 이름 되돌리기)에 **닿지 못한다.**
+       단추는 `disabled` + 「올리는 중...」으로 남고 **새로 고치지 않으면 빠져나올
+       수 없다** — 위 B70-4 주석이 적어 둔 그 모양 그대로다. 특히 브랜드 문서 없음
+       갈래는 A-783 **전에는 `throw`** 였어서 `catch` 로 흘러 단추가 풀렸다.
+       ☆ `finally` 로 옮긴다 — 어느 길로 나가도 되돌리는 자리는 한 군데다.
+         같은 파일의 제품 제출 갈래가 쓰는 `restoreBtn()`(:2047)과 같은 꼴이다.
+       ☆☆ 되돌릴 때 `innerHTML` 에 영문을 박던 것도 함께 고친다 — 그러면
+         ㄱ) `<i class="fas fa-plus">` 아이콘과 ㄴ) `<span data-en/data-ko>` 가
+         사라져 한국어 손님에게 영문이 굳는다. **누른 순간의 원문을 떠 두고**
+         그대로 되돌린다. `setLangText` 가 단추 자신에 심는 data-en/ko 도 떼어낸다
+         — 안 떼면 손님이 언어를 토글할 때 `applyLanguage` 가 되돌린 글을 다시
+         「올리는 중...」으로 덮어쓴다. */
+    const btnHtml0 = btn.innerHTML;
+    const btnEn0 = btn.getAttribute('data-en');
+    const btnKo0 = btn.getAttribute('data-ko');
+    const restoreCertBtn = function () {
+        btn.disabled = false;
+        if (btnEn0 === null) btn.removeAttribute('data-en'); else btn.setAttribute('data-en', btnEn0);
+        if (btnKo0 === null) btn.removeAttribute('data-ko'); else btn.setAttribute('data-ko', btnKo0);
+        btn.innerHTML = btnHtml0;
+    };
     btn.disabled = true;
     window.setLangText && window.setLangText(btn, "Uploading...", "올리는 중...");
 
@@ -1476,9 +1520,16 @@ document.getElementById('addCertBtn').addEventListener('click', async () => {
         if (!certId1.ok) {
             /* B72-6ㄴ: 파일은 이미 올라갔다. 치우고 간다 — A-222 가 적어 둔 모양
                (「정지 상태로 제출하니 스토리지에 먼저 올라갔다」)이다. */
-            try { await window.archinodeWithTimeout(ref.delete(), 15000); }
-            catch (e3) { console.warn('[인증서] 올린 파일 치우기 실패', e3); }
-            pNote(bpIdentityMessage(certId1.reason), true);
+            /* ★★ B73-3(청동 73차): **이 갈래에서는 치우기가 반드시 거부된다.**
+               `certId1` 이 실패한 까닭은 `signed-out` 또는 `mismatch` — 즉
+               지금 로그인한 사람이 `certUid` 가 아니다. 지우려는 경로는
+               `certifications/{certUid}/…` 이므로 `isOwner(certUid)` 가 거짓이고
+               `storage/unauthorized` 로 **100% 거부된다**(어드민으로 갈아탄
+               경우만 예외). 그런데 `bpIdentityMessage` 는 「작성한 내용은
+               저장되지 않았습니다」라고 한다 — **파일은 남았다.** B72-7 이 아래
+               갈래에서 고친 거짓말이 이 갈래에 그대로 있었다. */
+            const gone1 = await bpCertCleanup(ref);
+            pNote(bpIdentityMessage(certId1.reason) + bpCertLeftover(gone1), true);
             return;
         }
         const base = await window.archinodeWithTimeout(
@@ -1488,11 +1539,16 @@ document.getElementById('addCertBtn').addEventListener('click', async () => {
                ㄴ) 띠가 「저장된 것은 없습니다」라고 **거짓말**한다(파일은 있다).
                게다가 원인이 「브랜드 문서가 없다」라 **다시 눌러도 같은 실패**이고
                누를 때마다 쓰레기 파일이 하나씩 더 생긴다. 치우고, 맞는 말을 한다. */
-            try { await window.archinodeWithTimeout(ref.delete(), 15000); }
-            catch (e3) { console.warn('[인증서] 올린 파일 치우기 실패', e3); }
-            pNote(document.documentElement.lang !== 'en'
-                ? '브랜드 정보를 찾지 못해 인증서를 등록하지 못했습니다. 올린 파일은 지웠습니다. 화면을 새로 고친 뒤 다시 시도해 주세요.'
-                : 'We could not find your brand record, so the certificate was not added. The uploaded file has been removed. Please reload this page and retry.', true);
+            /* B73-3: 여기서는 신원이 맞으니 지워지는 것이 보통이지만, 지우기가
+               실패해도 「지웠습니다」라고 **단정**하던 것을 고친다. */
+            const gone2 = await bpCertCleanup(ref);
+            pNote((document.documentElement.lang !== 'en'
+                ? '브랜드 정보를 찾지 못해 인증서를 등록하지 못했습니다.'
+                : 'We could not find your brand record, so the certificate was not added.')
+                + bpCertLeftover(gone2)
+                + (document.documentElement.lang !== 'en'
+                ? ' 화면을 새로 고친 뒤 다시 시도해 주세요.'
+                : ' Please reload this page and retry.'), true);
             return;
         }
         const updatedCerts = [...((base.data() || {}).certifications || []), newCert];
@@ -1512,9 +1568,9 @@ document.getElementById('addCertBtn').addEventListener('click', async () => {
            **읽고 판단해야 하는 말**이라 닫을 때까지 남아야 한다. */
         if (window.archinodeSaveFailed) window.archinodeSaveFailed(err, '인증서 추가');
         else pNote(pT('Upload failed. Please try again.', '업로드에 실패했습니다. 다시 시도해 주세요.'), true);
+    } finally {
+        restoreCertBtn();   /* B73-2 — 어느 길로 나가도 여기 한 군데서 되돌린다 */
     }
-    btn.disabled = false;
-    btn.innerHTML = '<i class="fas fa-plus"></i> Add Certification';
 });
 
 /* B70-1ㄴ: 다시 읽기까지 실패하면 **묵은 사본으로 더 지우지 못하게** 잠근다. */

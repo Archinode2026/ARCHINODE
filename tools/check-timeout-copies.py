@@ -46,6 +46,54 @@ BONES = (
 )
 
 
+# ★★ B73-9(청동 73차) — 아래 「기본값 맞대기」가 **사본의 몸통이 아니라 파일
+#   원문 전체**를 봤다. 그래서 주석에 옛 값이나 금지 예시(`전에는 ms = ms ||
+#   10000 이었다`)를 적으면 **거짓failure** 가 났다 — 같은 커밋의 B72-8 이
+#   「날문자열로 찾지 않는다 — 주석·문자열을 걷는다」고 적었는데 이 검사에만
+#   적용되지 않았다. 그리고 뼈대 검사도 날몸통을 봐서, **주석 안의 낱말**로
+#   뼈대가 있다고 통과할 수 있었다.
+def no_comments(t):
+    """주석만 걷고 **문자열은 남긴다** — 한 번 훑기.
+
+    ☆ 문자열을 남기는 까닭: 뼈대 중 `ARCHINODE_TIMEOUT` 은 `new
+      Error('ARCHINODE_TIMEOUT')` 처럼 **문자열 안에 있는 것이 정상**이다.
+      문자열까지 지우면 정본조차 뼈대가 빠졌다고 울었을 것이다.
+    ☆☆ 정규식 리터럴은 가리지 못한다(check-comment-blinders.py 와 같은 한계).
+      짝이 없는 따옴표를 만나면 **그 하나만 넘긴다** — B73-7 에서 「줄 나머지를
+      버리는」 꼴이 눈을 좁히는 것을 보았으므로 같은 되살림을 쓴다.
+    """
+    out, i, n = [], 0, len(t)
+    while i < n:
+        c = t[i]
+        if c == '/' and i + 1 < n and t[i + 1] == '/':
+            j = t.find('\n', i)
+            i = n if j < 0 else j
+        elif c == '/' and i + 1 < n and t[i + 1] == '*':
+            j = t.find('*/', i + 2)
+            i = n if j < 0 else j + 2
+        elif c in '"\'`':
+            q, j = c, i + 1
+            while j < n:
+                if t[j] == '\\':
+                    j += 2
+                    continue
+                if t[j] == q:
+                    break
+                if t[j] == '\n' and q != '`':
+                    break
+                j += 1
+            if j < n and t[j] == q:
+                out.append(t[i:j + 1])
+                i = j + 1
+            else:
+                out.append(c)
+                i += 1
+        else:
+            out.append(c)
+            i += 1
+    return ''.join(out)
+
+
 def body_of(text, at):
     """`function` 머리 뒤의 몸통을 중괄호 깊이로 잘라 온다."""
     i = text.find('{', at)
@@ -77,6 +125,7 @@ def main():
 
     bad = []
     copies = []
+    bodies = []          # B73-9 — (파일, 주석 걷은 몸통). 값 맞대기는 이것만 본다.
     canon_ok = False
     for p in files:
         t = io.open(os.path.join(HERE, p), encoding='utf-8', errors='replace').read()
@@ -100,6 +149,8 @@ def main():
             if not b:
                 e = t.find(';', m.end())
                 b = t[m.end():e if e > 0 else m.end() + 400]
+            b = no_comments(b)          # B73-9 — 주석 안의 낱말로 뼈대를 채우지 못하게
+            bodies.append((p, b))
             miss = [n for n, r in BONES if not r.search(b)]
             if miss:
                 bad.append('%s 의 사본에 뼈대가 빠졌다 — %s (정본과 다른 일을 한다)'
@@ -115,13 +166,20 @@ def main():
     if canon_ms is None:
         bad.append('정본에 ARCHINODE_SAVE_TIMEOUT_MS 값이 없다')
     else:
-        for q in sorted(set(copies)):
-            t = io.open(os.path.join(HERE, q), encoding='utf-8',
-                        errors='replace').read()
-            for mm in re.finditer(r'ms\s*=\s*ms\s*\|\|\s*(\d+)', t):
-                if int(mm.group(1)) != canon_ms:
+        # ★★ B73-9: ㄱ) **사본의 몸통만** 본다(파일 원문이 아니다 — 주석에 적은
+        #   옛 값이 거짓failure 를 냈다). ㄴ) `ms = ms || N` 뿐 아니라
+        #   **`ms || N`** 꼴도 본다. 뼈대 정규식은 두 꼴을 모두 받는데 값 맞대기만
+        #   앞 꼴을 봤으므로, 사본을 `var limit = ms || 10000;` 로 다시 쓰면
+        #   **뼈대는 통과하고 값 맞대기는 피했다** — B72-12 가 막겠다던 바로 그
+        #   갈림이 검사기 안에 남아 있었다.
+        MS_DEFAULT = re.compile(r'ms\s*=\s*ms\s*\|\|\s*(\d+)'
+                                r'|\bms\s*\|\|\s*(\d+)')
+        for q, b in bodies:
+            for mm in MS_DEFAULT.finditer(b):
+                v = mm.group(1) or mm.group(2)
+                if int(v) != canon_ms:
                     bad.append('%s 의 사본 기본값이 %s — 정본은 %d (갈렸다)'
-                               % (q, mm.group(1), canon_ms))
+                               % (q, v, canon_ms))
 
     print('정본 %s(기본 %s) · 사본 %d개'
           % ('있음' if canon_ok else '◀ 없음', canon_ms, len(copies)))
