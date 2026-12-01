@@ -172,12 +172,28 @@
     var b = document.createElement('div');
     b.id = 'archinodeSaveBanner';
     b.setAttribute('role', 'alert');
-    b.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:20px;' +
-      /* 층 규약(A-629): 모달 100001 이상 > 머리글 100000 > 쿠키 고지 99999.
+    /* ★★ B69-2(청동 69차) — **바닥에 뜨는 것은 쿠키 고지를 비켜야 한다.**
+       처음 `bottom:20px` 맨값으로 뒀다. 이 저장소는 그 자리를 이미 세 번 고쳤다:
+       A-633(층) → A-636(자리) → A-639(짧은 창 울타리). 정본은
+       `form-throttle.js:318` 이고 공식은 아래와 같다.
+       라이브에서 `--cc-h` 가 324px 까지 간다(cookie-consent.js:199 실측) — 맨값
+       20px 짜리 띠는 고지 **안쪽에 완전히 들어가고**, 층이 위라 고지의 「필수만」을
+       덮는다. A-636 이 적은 「**거절 쪽만 막히는** 더 나쁜 모양」이다.
+       뒤쪽 `calc(100vh - 96px)` 은 A-639 의 울타리 — 비키되 화면을 벗어나지 않게.
+       ☆ 네 번째로 같은 결함이 들어온 까닭: check-overlay-layers.py 는 **층만** 본다.
+         「바닥에 뜨는 것은 --cc-h 를 쓸 것」을 재는 검사기가 없었다 —
+         tools/check-bottom-overlays.py 를 새로 둔다. */
+    b.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);' +
+      'bottom:min(calc(24px + var(--cc-h, 0px)), calc(100vh - 96px));' +
+      /* 층 규약: 토스트 100010 > 모달 100001 이상 > 머리글 100000 > 쿠키 고지 99999.
          ★ 처음 99999 로 두었다가 check-overlay-layers.py 가 울었다 — 쿠키 고지와
-           같은 층이고 머리글 **아래**였다. 이 띠는 **모달 안에서 저장할 때도**
-           보여야 한다(어드민 심사 모달의 saveReviewStatus 가 그렇다), 그래서
-           모달보다 위로 둔다. */
+           같은 층이고 머리글 **아래**였다.
+         ★ 왜 모달보다 위인가: 어드민의 승인·반려 모달에서 저장이 실패하면 모달은
+           **열린 채로 남는다**(B69-1 을 고친 뒤의 동작 — 적어 둔 반려 사유를
+           지우지 않으려고 그렇게 한다). 그때 띠가 모달 아래 있으면 안 보인다.
+           ☆ 처음 이 까닭에 `saveReviewStatus` 를 적었는데 **그 함수는 띠를 부르지
+             않는다**(모달 안 #rvStatusErr 에 제 방식으로 적는다 — 청동 69차 B69-5).
+             까닭을 맞는 자리로 고쳐 적었다. */
       'z-index:100002;max-width:min(34em,calc(100vw - 24px));box-sizing:border-box;' +
       'display:flex;align-items:flex-start;gap:12px;padding:14px 16px;' +
       'background:#fef2f2;border:1px solid #b91c1c;border-radius:4px;' +
@@ -212,6 +228,32 @@
 
   window.archinodeSaveFailed = show;
   window.archinodeSaveClear = clear;
+
+  /* ★★ B69-4(청동 69차) — **오프라인 쓰기는 거부되지 않는다.**
+     A-010(2026-11-03)이 실측으로 적어 둔 성질: 「Firestore 쓰기는 오프라인·연결
+     불안정 시 **reject 없이 큐에서 무한 대기**한다」. 거부가 없으면 `catch` 도
+     전역 그물도 못 탄다 — 즉 A-770 이 고치려 한 「조용한 저장」의 **절반이
+     그대로 남아 있었다.** 띠도 성공 표시도 안 뜨므로 화면은 전과 똑같이 조용하다.
+
+     공개 쪽들은 이미 `archinodeWithTimeout` 으로 이것을 막고 있었다 — 그런데
+     그 함수가 **8개 파일에 사본**으로 있고(index.html·magazine.html·
+     list-your-brand.html·trend-report.html·products/view.html·
+     request-consultation.html·sourcing-inquiry.html·brand-portal/article-editor.js),
+     A-770 이 감싼 세 쪽(어드민·내 계정·포털)에는 **하나도 없었다.**
+     여기 정본을 둔다. 사본 8개를 이 하나로 모으는 일은 따로 한다(빚을 대장에 적었다).
+     ☆ 던지는 오류에 `code` 가 없으므로 **전역 그물은 띠를 띄우지 않는다**(코드로
+       좁혀 뒀다). 그래서 부르는 자리가 제 손으로 `archinodeSaveFailed` 를 불러야
+       한다 — 다섯 자리가 그렇게 한다. */
+  window.ARCHINODE_SAVE_TIMEOUT_MS = 15000;
+  window.archinodeWithTimeout = function (promise, ms) {
+    var limit = ms || window.ARCHINODE_SAVE_TIMEOUT_MS;
+    return Promise.race([
+      promise,
+      new Promise(function (_, reject) {
+        setTimeout(function () { reject(new Error('ARCHINODE_TIMEOUT')); }, limit);
+      })
+    ]);
+  };
 
   /* 마지막 그물. 코드가 없는 거부는 **콘솔에만** — 위 주석의 ㄷ 참고. */
   window.addEventListener('unhandledrejection', function (ev) {

@@ -89,10 +89,11 @@ function load(lang) {
     const dom = makeDom();
     if (lang) dom.documentElement.lang = lang;
     const listeners = {};
+    const ctxTimers = [];
     const ctx = {
         document: dom,
         console: { error: function () {}, warn: function () {}, log: function () {} },
-        setTimeout: function () { return 0; },
+        setTimeout: function (fn, ms) { ctxTimers.push([fn, ms]); return ctxTimers.length; },
         clearTimeout: function () {},
         getComputedStyle: function () { return { display: 'none', visibility: 'hidden' }; }
     };
@@ -103,7 +104,7 @@ function load(lang) {
     vm.createContext(ctx);
     vm.runInContext(fs.readFileSync(path.join(ROOT, 'loading-watchdog.js'), 'utf8'),
                     ctx, { filename: 'loading-watchdog.js' });
-    return { ctx: ctx, dom: dom, listeners: listeners };
+    return { ctx: ctx, dom: dom, listeners: listeners, timers: ctxTimers };
 }
 
 function banner(dom) { return dom.getElementById('archinodeSaveBanner'); }
@@ -183,6 +184,33 @@ function banner(dom) { return dom.getElementById('archinodeSaveBanner'); }
     ok(!!btn.getAttribute('aria-label'), '6 단추에 이름이 있다');
     btn._ev['click']();
     ok(!banner(dom), '6 누르면 띠가 사라진다');
+}
+
+/* ── 6b. B69-2 — **띠는 쿠키 고지를 비킨다** ──
+   이 저장소가 같은 자리를 세 번 고쳤다(A-633 층 · A-636 자리 · A-639 짧은 창).
+   네 번째로 A-770 이 `bottom:20px` 맨값으로 들어왔다. 정본은 form-throttle.js.
+   ★ 정적 검사기(check-bottom-overlays.py)도 이것을 보지만, 거기서는 **글자**를
+     보고 여기서는 **실제로 심어진 style** 을 본다 — 이어 붙인 문자열이 엉키는
+     꼴에서 둘의 답이 갈릴 수 있다. */
+{
+    const { ctx, dom } = load();
+    ctx.window.archinodeSaveFailed({ code: 'permission-denied' });
+    const css = banner(dom).style.cssText;
+    ok(css.indexOf('position:fixed') >= 0, 'B69-2 띠는 화면에 고정된다');
+    ok(css.indexOf('var(--cc-h') >= 0, 'B69-2 bottom 이 --cc-h 로 고지를 비킨다');
+    ok(/calc\(100vh\s*-\s*96px\)/.test(css), 'B69-2 짧은 창 울타리가 있다(A-639)');
+    ok(/z-index:\s*1000(0[2-9]|1\d)/.test(css), 'B69-2 층이 모달(100001) 위다');
+}
+
+/* ── 6c. B69-4 — **오프라인 쓰기를 풀어 주는 시간 제한** ──
+   A-010 실측: Firestore 쓰기는 오프라인에서 **reject 없이 무한 대기**한다.
+   거부가 없으면 catch 도 전역 그물도 못 탄다 — A-770 이 고치려 한 「조용한
+   저장」의 절반이 그대로 남아 있었다(청동 69차 B69-4). */
+{
+    const { ctx } = load();
+    eq(typeof ctx.window.archinodeWithTimeout, 'function',
+       'B69-4 archinodeWithTimeout 을 공통 파일이 세운다');
+    ok(ctx.window.ARCHINODE_SAVE_TIMEOUT_MS > 0, 'B69-4 기본 제한 시간이 있다');
 }
 
 /* ── 7. ★ 마지막 그물은 **Firestore 코드일 때만** 띠를 띄운다 ──

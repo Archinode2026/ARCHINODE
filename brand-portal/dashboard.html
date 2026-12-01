@@ -1409,7 +1409,8 @@ async function deleteCertification(index) {
        화면의 사본만 지워져, 새로 고치면 지운 인증서가 되살아난다(더 나쁘다). */
     if (window.archinodeSaveClear) window.archinodeSaveClear();
     try {
-        await db.collection('brands').doc(currentUser.uid).update({ certifications: updatedCerts });
+        await (window.archinodeWithTimeout || function (p) { return p; })(   /* B69-4 */
+            db.collection('brands').doc(currentUser.uid).update({ certifications: updatedCerts }));
     } catch (err) {
         if (window.archinodeSaveFailed) window.archinodeSaveFailed(err, '인증서 삭제');
         return;   // 화면의 사본은 그대로 — 저장된 것과 어긋나게 두지 않는다
@@ -1488,7 +1489,8 @@ document.getElementById('brandInfoForm').addEventListener('submit', async (e) =>
     if (bpBlocked(e.currentTarget)) return;   // A-439
     if (window.archinodeSaveClear) window.archinodeSaveClear();   // A-770
     try {
-    await db.collection('brands').doc(currentUser.uid).update({
+    await (window.archinodeWithTimeout || function (p) { return p; })(   /* B69-4 */
+    db.collection('brands').doc(currentUser.uid).update({
         country: document.getElementById('editCountry').value || brandData.country || '',
         category: bpGetCategory(),   // A-415 — 언제나 배열로 쓴다
         website: bpFixUrl(document.getElementById('editWebsite').value),
@@ -1514,7 +1516,7 @@ document.getElementById('brandInfoForm').addEventListener('submit', async (e) =>
             address: document.getElementById('editDealerAddress').value,
             showroom: document.getElementById('editDealerShowroom').value,
         },
-    });
+    }));
     } catch (err) {   // A-770
         if (window.archinodeSaveFailed) window.archinodeSaveFailed(err, '브랜드 정보 저장');
         return;
@@ -1529,13 +1531,14 @@ document.getElementById('contactForm').addEventListener('submit', async (e) => {
     /* A-480 — 검수대장 */
     if (window.archinodeSaveClear) window.archinodeSaveClear();   // A-770
     try {
-        await db.collection('brands').doc(currentUser.uid)
+        await (window.archinodeWithTimeout || function (p) { return p; })(   /* B69-4 */
+        db.collection('brands').doc(currentUser.uid)
             .collection('internal').doc('contact').set({
                 contactName: document.getElementById('editContactName').value,
                 position: document.getElementById('editPosition').value,
                 phone: document.getElementById('editPhone').value,
                 updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-            }, { merge: true });
+            }, { merge: true }));
     } catch (err) {   // A-770 — 규칙 거부가 조용히 지나가면 화면 사본만 바뀐다
         if (window.archinodeSaveFailed) window.archinodeSaveFailed(err, '연락처 저장');
         return;
@@ -2182,6 +2185,11 @@ document.getElementById('logoutBtn').addEventListener('click', async () => {
 
 // ── 유틸 ──
 function showSaveMsg(id) {
+    /* B69-3(청동 69차): 실패 띠를 **성공 때 지우는 자리가 없었다.** 손잡이 머리에서
+       지우는 것으로는 「같은 손잡이를 다시 누르는 경우」만 덮인다 — 연락처가 실패해
+       띠가 뜬 뒤 다른 저장이 성공하면 「저장된 것은 없습니다」가 그대로 남았다.
+       「저장했습니다」를 켜는 이 한 자리에서 지우면 포털의 모든 성공이 덮인다. */
+    if (window.archinodeSaveClear) window.archinodeSaveClear();
     const el = document.getElementById(id);
     el.classList.add('show');
     setTimeout(() => el.classList.remove('show'), 2500);

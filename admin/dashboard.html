@@ -1671,13 +1671,25 @@ async function updateDoc(collection, docId, status, reason, skipConfirm) {
         updates.publishedAt = firebase.firestore.FieldValue.serverTimestamp();
     }
     /* A-770 — 전에는 울타리가 없어 규칙 거부가 조용했다. 더 나쁜 것은 아래
-       `logAdmin` 이 **쓰기가 됐다고 적는** 것이었다 — 활동 로그가 거짓이 된다. */
+       `logAdmin` 이 **쓰기가 됐다고 적는** 것이었다 — 활동 로그가 거짓이 된다.
+       ★★ B69-1(청동 69차) — A-770 의 첫 판은 `catch { 띠; return; }` 였다. 그러면
+         이 함수가 **정상 반환**이 되어, 부르는 두 자리(:1715 승인 · :1750 반려)의
+         `catch` 가 **영영 안 불린다.** 그래서 실패해도 `closeModal()` 로 넘어가
+         모달이 닫히고, 표는 그대로이고(`loadAll()` 에 닿지 못한다), 반려는
+         **어드민이 적어 둔 사유까지 모달과 함께 사라진다.**
+         「안 된 일을 됐다고 적지 않는다」를 `logAdmin` 에서는 지켰는데 **화면에서는
+         됐다고 보이게** 되돌아간 것이다. 띠를 띄운 뒤 **다시 올려보낸다.**
+       ☆ B69-4: 오프라인에서는 쓰기가 거부되지도 풀리지도 않는다(A-010 실측).
+         시간 제한을 걸어야 실패 갈래를 탄다. */
+    if (window.archinodeSaveClear) window.archinodeSaveClear();   // B69-3
     try {
-        await db.collection(collection).doc(docId).update(updates);
+        await (window.archinodeWithTimeout
+            ? window.archinodeWithTimeout(db.collection(collection).doc(docId).update(updates))
+            : db.collection(collection).doc(docId).update(updates));
     } catch (err) {
         if (window.archinodeSaveFailed) window.archinodeSaveFailed(err, '심사 상태 저장');
         else showToast('저장하지 못했습니다 — 다시 시도해 주세요.', 'warn');
-        return;   // 로그도 남기지 않는다 — 안 된 일을 됐다고 적지 않는다
+        throw err;   // B69-1: 부르는 자리의 실패 갈래를 되살린다
     }
     logAdmin({ action: collection === 'products' ? 'product.status' : 'article.status', target: { col: collection, id: docId, label: (prev && (prev.name || prev.title)) || '' }, from: (prev && prev.status) || '', to: status, note: (reason || '').trim() });   // 2단계: 활동 로그
     await loadAll();

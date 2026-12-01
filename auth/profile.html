@@ -607,18 +607,20 @@ document.getElementById('profileForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     if (window.archinodeSaveClear) window.archinodeSaveClear();   // A-770
     try {
-        await db.collection('users').doc(currentUser.uid).update({
+        await (window.archinodeWithTimeout || function (p) { return p; })(   /* B69-4 */
+        db.collection('users').doc(currentUser.uid).update({
             displayName: document.getElementById('editName').value.trim(),
             company: document.getElementById('editCompany').value.trim(),
             jobTitle: document.getElementById('editJobTitle').value.trim(),
             industry: document.getElementById('editIndustry').value,
             phone: document.getElementById('editPhone').value.trim(),
             updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-        });
+        }));
     } catch (err) {   // A-770 — 전에는 거부가 조용했다
         if (window.archinodeSaveFailed) window.archinodeSaveFailed(err, '프로필 저장');
         return;
     }
+    if (window.archinodeSaveClear) window.archinodeSaveClear();   // B69-3: 성공했으니 지운다
     const msg = document.getElementById('profileSaveMsg');
     msg.classList.add('show');
     setTimeout(() => msg.classList.remove('show'), 3000);
