@@ -483,6 +483,24 @@ tr:hover { background: var(--gray-50); }
 
 <script src="../firebase-config.js"></script>
 <script src="../loading-watchdog.js?v=20261111a"></script>
+<script>
+/* ★ B70-14(청동 70차) — **파수꾼 파일을 못 받으면 저장이 조용해진다.**
+   A-772 는 다섯 자리를 `(window.archinodeWithTimeout || function (p) { return p; })(…)`
+   로 적었다 — 파수꾼이 없으면 그냥 통과시키는 되돌림이었다. A-773 이 그 되돌림을
+   뗐는데(그 중괄호가 check-silent-write.py 의 눈을 끊었다), 그러면 파수꾼을 못 받은
+   상태에서 `window.archinodeWithTimeout` 이 `undefined` → **TypeError** 가 되고,
+   같은 파일이 세우는 `archinodeSaveFailed` 도 없으므로 포털·내 계정은
+   **아무 말 없이** 끝난다. 게다가 쓰기가 **아예 시작되지 않는다** — A-770 이
+   고치려 한 그 모양이다.
+   ☆ 중괄호 없는 꼴로 되돌림을 되살린다. `Promise.resolve().then(…)` 없이,
+     약속을 그대로 돌려주는 한 줄이면 된다. 세우는 쪽이 먼저 돌았으면 이 줄은
+     아무 일도 하지 않는다. */
+window.archinodeWithTimeout = window.archinodeWithTimeout || function (p) { return p; };
+window.archinodeSaveFailed = window.archinodeSaveFailed || function (err, where) { try { console.error('[save] ' + (where || '?'), err); } catch (e) {} };
+window.archinodeSaveClear = window.archinodeSaveClear || function () {};
+window.archinodeIsTimeout = window.archinodeIsTimeout || function (err) { return !!(err && String(err.message || '') === 'ARCHINODE_TIMEOUT'); };
+</script>
+
 <script src="js/modal-dismiss.js?v=20261125a"></script>
 <!-- A-731: 기사 태그의 두 말 지도가 여기 있다 (브론즈 61차 ④ⓐ) -->
     <script src="../articles-lang.js?v=20261127"></script>
@@ -1284,11 +1302,24 @@ function bindBillingBar(b, docId) {
                  커밋에서 이 파일을 건드리면서도** 이 줄은 남겼다.
                  `dateStr` 은 <input type=date> 의 'YYYY-MM-DD' 이므로
                  `fpToDate(dateStr)` 가 이제 **완전히 같은 값**을 낸다. */
+            /* ★ B70-13(청동 70차): `fpToDate` 로 바꾸면서 **전에 거부하던 꼴을
+               받아들이게** 됐다. `fpToDate` 는 「모르는 꼴은 그대로 둔다」이고
+               `new Date('12/31/2026')` 는 그것을 **보는 사람의 로컬 자정**으로
+               읽는다 — B67-1 이 막으려던 「해외에서 열면 하루 밀린다」가 그 꼴에서만
+               되돌아온다. 전에는 `Invalid` 로 **거부**됐다.
+               ☆ 그래서 꼴을 먼저 못박는다. `<input type=date>` 는 늘
+                 'YYYY-MM-DD' 를 주지만, 그것을 지원하지 않는 브라우저나 자동완성이
+                 다른 꼴을 넣을 수 있다. **모르면 거부한다**가 이 자리의 뜻이다. */
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(String(dateStr).trim())) {
+                showToast(t('Use the date picker (YYYY-MM-DD).',
+                            '날짜는 YYYY-MM-DD 꼴이어야 합니다.'), 'error');
+                return;
+            }
             var d = (typeof fpToDate === 'function')
                   ? fpToDate(dateStr)
                   : new Date(dateStr + 'T00:00:00' +
                              (typeof fpTzOffsetText === 'function' ? fpTzOffsetText() : '+09:00'));
-            if (!d) { showToast(t('Check the date.', '날짜를 확인해 주세요.'), 'error'); return; }
+            if (!d || isNaN(d.getTime())) { showToast(t('Check the date.', '날짜를 확인해 주세요.'), 'error'); return; }
             if (isNaN(d.getTime())) { showToast(t('Check the date.', '날짜를 확인해 주세요.'), 'error'); return; }
             upd.paidUntil = firebase.firestore.Timestamp.fromDate(d);
         } else {
@@ -1322,6 +1353,11 @@ function bindBillingBar(b, docId) {
                            from: '', to: plan || '(none)',
                            note: (dateStr || '') + (cycleMoved ? ' · 공지 기록 초기화' : '') });
             }
+            /* B70-3(청동 70차): B69-3 은 포털(showSaveMsg)과 내 계정에만 걸렸고
+               **어드민에는 그런 자리가 없었다.** 한 번 실패해 띠가 뜬 뒤 다른
+               저장이 성공해도 「저장된 것은 없습니다」가 그대로 남아, 어드민이
+               방금 성공한 저장을 못 믿는다. 성공 갈래에서 지운다. */
+            if (window.archinodeSaveClear) window.archinodeSaveClear();
             showToast(t('Billing saved', '청구 정보를 저장했습니다'), 'success');
             closeModal(); loadBrands();
         }).catch(function (err) {
@@ -1684,7 +1720,8 @@ async function updateDoc(collection, docId, status, reason, skipConfirm) {
     /* A-770 — 전에는 울타리가 없어 규칙 거부가 조용했다. 더 나쁜 것은 아래
        `logAdmin` 이 **쓰기가 됐다고 적는** 것이었다 — 활동 로그가 거짓이 된다.
        ★★ B69-1(청동 69차) — A-770 의 첫 판은 `catch { 띠; return; }` 였다. 그러면
-         이 함수가 **정상 반환**이 되어, 부르는 두 자리(:1715 승인 · :1750 반려)의
+         이 함수가 **정상 반환**이 되어, 부르는 두 자리(승인 모달의
+         `approveConfirm` · 반려 모달의 `rejectConfirm`)의
          `catch` 가 **영영 안 불린다.** 그래서 실패해도 `closeModal()` 로 넘어가
          모달이 닫히고, 표는 그대로이고(`loadAll()` 에 닿지 못한다), 반려는
          **어드민이 적어 둔 사유까지 모달과 함께 사라진다.**
@@ -1699,8 +1736,22 @@ async function updateDoc(collection, docId, status, reason, skipConfirm) {
     } catch (err) {
         if (window.archinodeSaveFailed) window.archinodeSaveFailed(err, '심사 상태 저장');
         else showToast('저장하지 못했습니다 — 다시 시도해 주세요.', 'warn');
+        /* ★★ B70-1ㄱ(청동 70차) — **시간 제한은 「안 됐다」가 아니다.**
+           `archinodeWithTimeout` 이 15초에 던져도 **Firestore 쓰기는 취소되지
+           않는다** — 큐에 남아 있다가 연결이 돌아오면 그대로 커밋된다(A-010).
+           그러면 제품·아티클이 `approved` 가 되고 `publishedAt` 까지 찍혀
+           **공개 화면에 뜨는데**, 아래 `logAdmin` 에 닿지 못했으므로 **감사
+           추적에는 그 처리가 없다.** A-770 이 세운 「안 된 일을 됐다고 적지
+           않는다」의 거울상 — **「된 일을 안 적는다」**가 됐다.
+           ☆ 쓰기를 취소할 수는 없다. 할 수 있는 것은 **실제 상태를 다시 읽어
+             표에 보여 주는 것**이다. 그러면 어드민이 커밋 여부를 눈으로 본다.
+             (띠도 「저장됐는지 확인하지 못했습니다」로 바뀌었다.) */
+        if (window.archinodeIsTimeout && window.archinodeIsTimeout(err)) {
+            try { await loadAll(); } catch (e2) { console.error('[심사] 다시 읽기 실패', e2); }
+        }
         throw err;   // B69-1: 부르는 자리의 실패 갈래를 되살린다
     }
+    if (window.archinodeSaveClear) window.archinodeSaveClear();   // B70-3: 성공했다
     logAdmin({ action: collection === 'products' ? 'product.status' : 'article.status', target: { col: collection, id: docId, label: (prev && (prev.name || prev.title)) || '' }, from: (prev && prev.status) || '', to: status, note: (reason || '').trim() });   // 2단계: 활동 로그
     await loadAll();
 }
@@ -1775,8 +1826,13 @@ function rejectDoc(collection, docId) {
             console.error(err);
             this.disabled = false;
             this.textContent = '반려';
+            /* B70-15ㄱ(청동 70차): B69-1 이 모달을 열어 두게 바꾼 뒤로, 누를
+               때마다 빨간 문단이 **하나씩 더 붙었다**(세 번 시도 → 세 줄).
+               지난 것을 먼저 치운다. */
+            Array.prototype.forEach.call(mc.querySelectorAll('.rej-err'),
+                function (el) { if (el.parentNode) el.parentNode.removeChild(el); });
             mc.insertAdjacentHTML('beforeend',
-                '<p style="color:#991b1b;font-size:0.85rem;margin-top:10px;">저장에 실패했습니다. 다시 시도해 주세요.</p>');
+                '<p class="rej-err" role="alert" style="color:#991b1b;font-size:0.85rem;margin-top:10px;">저장에 실패했습니다. 다시 시도해 주세요.</p>');
         }
     };
 }

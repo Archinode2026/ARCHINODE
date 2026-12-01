@@ -262,6 +262,40 @@ def main():
         if not picked:
             bad.append('입력칸 %s 의 accept 가 비어 있다' % ident)
 
+    # ★★ B70-11(청동 70차) — **상수가 쓰이는지도 봐야 한다.** A-774 는
+    #   `UP_CERT_TYPES` 를 선언만 하고 아무 데서도 쓰지 않았고, 실제 인증서
+    #   문지기는 따로 있던 `CERT_OK` 였다. 즉 이 검사기가 **검사용 가짜 상수**를
+    #   보고 통과했고 진짜 문지기는 눈 밖에 있었다. 쓰이지 않는 상수는 울린다.
+    for const in ('UP_IMG_TYPES', 'UP_CERT_TYPES', 'UP_IMG_MAX',
+                  'UP_FILE_MAX', 'UP_BLOCKED'):
+        uses = len(re.findall(r'\b' + const + r'\b', portal))
+        if uses <= 1:
+            bad.append('%s 는 **선언만 되고 쓰이지 않는다** — 검사기를 만족시키는 '
+                       '가짜 상수이고 진짜 문지기는 눈 밖에 있다' % const)
+
+    # ★ B70-11: 규칙에는 쓰기 경로가 넷인데 이 검사기는 포털 한 쪽만 읽었다.
+    #   `articles/{uid}` 로 올리는 쪽(article-editor.js)도 같은 질문을 받는다.
+    ed = os.path.join(HERE, 'brand-portal', 'article-editor.js')
+    if os.path.exists(ed):
+        e = read(ed)
+        seen += 1
+        img_want = rule_types(rules, 'isImage') or []
+        acc = re.search(r"accept\s*=\s*'([^']*)'", e)
+        if not acc:
+            bad.append('article-editor.js 에 accept 목록이 없다 — 기사 사진이 '
+                       '규칙보다 넓게 골라진다')
+        else:
+            picked = [x.strip().lower() for x in acc.group(1).split(',') if x.strip()]
+            extra = [x for x in picked if x not in img_want]
+            if extra:
+                bad.append('article-editor.js 의 accept 가 규칙에 없는 형식을 '
+                           '고르게 한다 — %s' % ', '.join(extra))
+        img_max = rule_size(rules, 'underImageLimit')
+        # 압축 **뒤** 크기를 다시 보는지 — 그것이 규칙과 맞물리는 울타리다
+        if not re.search(r'blob\.size\s*>\s*5\s*\*\s*1024\s*\*\s*1024', e):
+            bad.append('article-editor.js 가 **압축 뒤** 크기를 규칙 상한(%d)과 '
+                       '맞춰 보지 않는다' % (img_max or 0))
+
     print('맞춰 본 울타리 %d개 · 파일 입력칸 %d개' % (seen, len(file_tags)))
     if seen < 5:
         print('◀ 자체검사: 맞춰 본 울타리가 %d개뿐 — 검사기가 글을 못 읽고 있다' % seen)

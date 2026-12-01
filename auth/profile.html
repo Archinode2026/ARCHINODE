@@ -284,6 +284,24 @@ html[lang="ko"] .welcome h1 { letter-spacing: -0.005em; }
 <script src="../firebase-config.js"></script>
 <script src="../brand-gate.js?v=20261125a"></script>
 <script src="../loading-watchdog.js?v=20261111a"></script>
+<script>
+/* ★ B70-14(청동 70차) — **파수꾼 파일을 못 받으면 저장이 조용해진다.**
+   A-772 는 다섯 자리를 `(window.archinodeWithTimeout || function (p) { return p; })(…)`
+   로 적었다 — 파수꾼이 없으면 그냥 통과시키는 되돌림이었다. A-773 이 그 되돌림을
+   뗐는데(그 중괄호가 check-silent-write.py 의 눈을 끊었다), 그러면 파수꾼을 못 받은
+   상태에서 `window.archinodeWithTimeout` 이 `undefined` → **TypeError** 가 되고,
+   같은 파일이 세우는 `archinodeSaveFailed` 도 없으므로 포털·내 계정은
+   **아무 말 없이** 끝난다. 게다가 쓰기가 **아예 시작되지 않는다** — A-770 이
+   고치려 한 그 모양이다.
+   ☆ 중괄호 없는 꼴로 되돌림을 되살린다. `Promise.resolve().then(…)` 없이,
+     약속을 그대로 돌려주는 한 줄이면 된다. 세우는 쪽이 먼저 돌았으면 이 줄은
+     아무 일도 하지 않는다. */
+window.archinodeWithTimeout = window.archinodeWithTimeout || function (p) { return p; };
+window.archinodeSaveFailed = window.archinodeSaveFailed || function (err, where) { try { console.error('[save] ' + (where || '?'), err); } catch (e) {} };
+window.archinodeSaveClear = window.archinodeSaveClear || function () {};
+window.archinodeIsTimeout = window.archinodeIsTimeout || function (err) { return !!(err && String(err.message || '') === 'ARCHINODE_TIMEOUT'); };
+</script>
+
 <script src="../lang.js?v=20261106a"></script>
 <script>
 let currentUser = null;

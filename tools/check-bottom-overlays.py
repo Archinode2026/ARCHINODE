@@ -80,7 +80,13 @@ def main():
     skipped_no_banner = []
     for js in walk(('.js',)):
         src = io.open(os.path.join(HERE, js), encoding='utf-8', errors='replace').read()
-        hits = FIXED_BOTTOM.findall(GLUE.sub('', src))
+        # ★ 주석을 **먼저** 걷는다. 안 걷으면 이어 붙인 문자열 사이에 주석이 끼는
+        #   순간(실제로 B70-2 를 고치며 그렇게 됐다) GLUE 가 못 붙이고 판정이
+        #   2 → 1 로 **조용히** 줄었다 — 깔축이 그것을 잡아 줬다.
+        #   이 검사기는 `.js` 만 보므로 JS 주석 걷기가 맞다(HTML 속성값 걱정 없음).
+        clean = re.sub(r'/\*.*?\*/', ' ', src, flags=re.S)
+        clean = re.sub(r'(?m)^\s*//[^\n]*', ' ', clean)
+        hits = FIXED_BOTTOM.findall(GLUE.sub('', clean))
         if not hits:
             continue
         if js in EXEMPT:
@@ -99,8 +105,48 @@ def main():
             elif '100vh' not in v:
                 bad.append((js, v, '짧은 창 울타리가 없다(A-639) — calc(100vh - …) 를 쓴다'))
 
-    print('바닥 겹칩 판정 %d곳 · 고지와 함께 실리지 않아 묻지 않은 파일 %d개 · 면제 %d개'
-          % (judged, len(skipped_no_banner), len(EXEMPT)))
+    # ★★ B70-7(청동 70차) — **`.js` 만 보고 있었다.** 다섯 번째 결함은 CSS 나
+    #   쪽 안 `<style>` 로 들어올 수 있고, 그 눈에는 안 보인다. 실제로 이 저장소의
+    #   바닥 겹칩은 CSS 에도 있다(`.lang-switcher-floating` · `.scroll-top` ·
+    #   admin 의 `.toast`). 지금 살아 있는 결함은 아니지만(층이 고지보다 아래이거나
+    #   이미 `--cc-h` 로 비킨다) **범위**가 문제다 — 네 번째를 막으려고 만든
+    #   검사기가 다섯 번째가 올 가장 그럴듯한 길을 안 보고 있었다.
+    #   ☆ CSS 는 어느 쪽에 실리는지 알기 어렵다. 그래서 묻는 질문을 좁힌다:
+    #     **고지(99999)보다 위에 있으면서 바닥에 고정된 CSS 규칙은 `--cc-h` 를
+    #     써야 한다.** 고지 아래 층은 고지가 덮는 쪽이라 이 결함이 아니다.
+    css_judged = 0
+    for path in walk(('.css', '.html')):
+        src = io.open(os.path.join(HERE, path), encoding='utf-8',
+                      errors='replace').read()
+        if path.endswith('.html'):
+            blocks = re.findall(r'<style\b[^>]*>(.*?)</style>', src, re.S | re.I)
+            blocks += [m.group(1) for m in
+                       re.finditer(r'style="([^"]*)"', src)]
+            src = '\n'.join(blocks)
+        src = re.sub(r'/\*.*?\*/', ' ', src, flags=re.S)
+        # 규칙 단위로 보려면 중괄호 블록을, 인라인 style 은 글 전체를 본다
+        chunks = ([m.group(0) for m in re.finditer(r'\{[^{}]*\}', src)]
+                  if '{' in src else [src])
+        for ch in chunks:
+            if not re.search(r'position\s*:\s*fixed', ch):
+                continue
+            mb = re.search(r'bottom\s*:\s*([^;}]+)', ch)
+            mz = re.search(r'z-index\s*:\s*(\d+)', ch)
+            if not mb or not mz:
+                continue
+            z = int(mz.group(1))
+            if z <= 99999:
+                continue                     # 고지 아래 — 이 결함이 아니다
+            css_judged += 1
+            v = mb.group(1).strip()
+            if 'var(--cc-h' not in v:
+                bad.append((path, v,
+                            '고지(99999)보다 위(z-index %d)인데 고지를 비키지 '
+                            '않는다 — CSS·style 쪽' % z))
+
+    print('바닥 겹칩 판정 %d곳(JS) · %d곳(CSS·style) · '
+          '고지와 함께 실리지 않아 묻지 않은 파일 %d개 · 면제 %d개'
+          % (judged, css_judged, len(skipped_no_banner), len(EXEMPT)))
     for js in sorted(judged_files):
         print('     판정: %s' % js)
     for js in skipped_no_banner:
@@ -118,8 +164,13 @@ def main():
               % (judged, BASELINE_JUDGED))
         return 1
     if bad:
-        for js, v, why in bad:
-            print('  ◀ %s  bottom:%s  — %s' % (js, v, why))
+        # ★ 세 칸 묶음으로 **통일**한다. CSS 쪽을 처음에 문자열로 넣었더니 여기서
+        #   풀다가 터졌고, 터지면 나감값이 1 이라 **발견처럼 보였다** — 깨뜨리기가
+        #   「울었다」고 읽힐 수 있었다. 들어오는 꼴을 한 가지로 묶어 둔다.
+        for item in bad:
+            assert isinstance(item, tuple) and len(item) == 3, \
+                '보고 항목은 (파일, bottom값, 까닭) 세 칸이어야 한다: %r' % (item,)
+            print('  ◀ %s  bottom:%s  — %s' % item)
         return 1
     print('통과 — 바닥 겹칩이 모두 고지를 비킨다')
     return 0

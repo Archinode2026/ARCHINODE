@@ -157,8 +157,26 @@
       return [ 'We could not reach the service. Check your connection and retry.',
                '서비스에 닿지 못했습니다. 연결을 확인한 뒤 다시 시도해 주세요.' ];
     }
+    /* ★★ B70-1ㄷ(청동 70차) — **시간 제한은 「안 됐다」가 아니라 「모른다」다.**
+       `archinodeWithTimeout` 은 `Promise.race` 로 15초에 던지는데, **진 쪽의
+       Firestore 쓰기는 취소되지 않는다** — A-010 이 적은 대로 큐에 남아 있다가
+       연결이 돌아오면 **그대로 커밋된다.** 그런데 그 오류에는 `code` 가 없어
+       아래 기본 갈래로 떨어지고, 띠는 「저장된 것은 없습니다」라고 **거짓말**을
+       했다. `permission-denied` 에서는 참이지만 시간 제한에서는 참이라고 보증할
+       수 없다. 손님이 그 말을 믿고 다시 누르면 **두 번 저장된다.** */
+    if (err && String(err.message || '') === 'ARCHINODE_TIMEOUT') {
+      return [ 'The service did not answer in time, so we could not confirm whether your '
+               + 'change was saved. Reload this page to check before retrying.',
+               '서비스가 제때 답하지 않아 **저장됐는지 확인하지 못했습니다.** '
+               + '다시 시도하기 전에 화면을 새로 고쳐 확인해 주세요.' ];
+    }
     return [ 'We could not save your change. Nothing was saved — please retry.',
              '변경을 저장하지 못했습니다. 저장된 것은 없습니다 — 다시 시도해 주세요.' ];
+  }
+
+  /* 시간 제한이었나 — 부르는 쪽이 「모른다」와 「안 됐다」를 가려 쓸 수 있게. */
+  function isTimeout(err) {
+    return !!(err && String(err.message || '') === 'ARCHINODE_TIMEOUT');
   }
 
   function clear() {
@@ -184,8 +202,26 @@
          「바닥에 뜨는 것은 --cc-h 를 쓸 것」을 재는 검사기가 없었다 —
          tools/check-bottom-overlays.py 를 새로 둔다. */
     b.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);' +
-      'bottom:min(calc(24px + var(--cc-h, 0px)), calc(100vh - 96px));' +
-      /* 층 규약: 토스트 100010 > 모달 100001 이상 > 머리글 100000 > 쿠키 고지 99999.
+      /* ★★ B70-2(청동 70차) — **어드민 토스트를 정확히 덮었다.** 어드민·내 계정·
+         포털은 쿠키 고지를 **싣지 않으므로** `var(--cc-h, 0px)` 가 0px 로 떨어져
+         띠가 `bottom:24px` 가 된다. `admin/admin.css:47` 의 `.adm-toast` 도
+         `bottom:24px` · `left:50%` · `translateX(-50%)` — **같은 자리, 같은 중심**
+         이고, 층이 띠 100002 대 토스트 2000 이라 불투명한 띠가 토스트를 **완전히
+         가렸다.** 게다가 B69-1 이 둘을 한 손으로 띄우게 만들었다(`updateDoc` 이
+         띠를 띄운 뒤 `throw` → 호출 자리가 `showToast`). 즉 **승인 실패 때마다
+         반드시 겹쳤고**, 「무엇이」 실패했는지 말하는 글은 토스트 쪽이었다.
+         ☆ 토스트는 3초 뒤 사라지고 띠는 닫을 때까지 남으므로, **띠를 토스트
+           위로** 올린다(토스트 높이 ~44px + bottom 24px → 84px 이면 비킨다). */
+      'bottom:min(calc(84px + var(--cc-h, 0px)), calc(100vh - 96px));' +
+      /* 층 규약 — ★ B70-8(청동 70차): 전에 「토스트 100010」 한 줄로 적었는데
+         그것은 **공개 쪽 하나의 사실**이다(form-throttle.js:324). 실제로는
+         「토스트」가 세 자리에서 세 층이다:
+           공개   form-throttle.js   100010  (모달 위)
+           어드민 admin/admin.css     2000   (띠보다 **아래**)
+           포털   portal-ui.js pNote  9998   (고지보다도 아래)
+         이 띠는 세 곳 **모두**에서 뜨므로, 한 쪽의 사실을 규약으로 적으면
+         다음 사람이 그것을 근거로 층을 정한다 — B70-2 가 그 어긋남의 결과였다.
+         모달 100001 이상 > 머리글 100000 > 쿠키 고지 99999 는 전역 규약이다.
          ★ 처음 99999 로 두었다가 check-overlay-layers.py 가 울었다 — 쿠키 고지와
            같은 층이고 머리글 **아래**였다.
          ★ 왜 모달보다 위인가: 어드민의 승인·반려 모달에서 저장이 실패하면 모달은
@@ -228,6 +264,7 @@
 
   window.archinodeSaveFailed = show;
   window.archinodeSaveClear = clear;
+  window.archinodeIsTimeout = isTimeout;   /* B70-1 */
 
   /* ★★ B69-4(청동 69차) — **오프라인 쓰기는 거부되지 않는다.**
      A-010(2026-11-03)이 실측으로 적어 둔 성질: 「Firestore 쓰기는 오프라인·연결

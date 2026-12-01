@@ -26,6 +26,8 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SKIP_DIR = ('.git', 'node_modules', 'photos')
 SKIP_PATH = ('assets/vendor/',)
 SCRIPT = re.compile(r'<script\b.*?</script>', re.S | re.I)
+# 문자열 하나 — 줄을 넘지 않는 꼴만 본다(템플릿 리터럴은 따로 다루지 않는다)
+JS_STR = re.compile(r'"(?:[^"\\\n]|\\.)*"' + r"|'(?:[^'\\\n]|\\.)*'")
 STYLE = re.compile(r'<style\b.*?</style>', re.S | re.I)
 HTML_COMMENT = re.compile(r'<!--.*?-->', re.S)
 ATTR = re.compile(r'''([A-Za-z_:][-\w:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)')''')
@@ -36,17 +38,18 @@ def blank(m):
 
 
 def main():
-    files = []
+    files, js_files = [], []
     for root, ds, fs in os.walk(HERE):
         ds[:] = [d for d in ds if d not in SKIP_DIR]
         for f in fs:
-            if not f.endswith('.html'):
+            if not f.endswith(('.html', '.js')):
                 continue
             p = os.path.relpath(os.path.join(root, f), HERE).replace('\\', '/')
             if any(s in p for s in SKIP_PATH):
                 continue
-            files.append(p)
+            (files if f.endswith('.html') else js_files).append(p)
     files.sort()
+    js_files.sort()
 
     bad = []
     attrs_seen = 0
@@ -71,13 +74,29 @@ def main():
         for cm in HTML_COMMENT.finditer(raw):
             comments_seen += 1
             body = cm.group(0)
-            o, c = body.count('/*'), body.count('*/')
-            if o != c:
-                ln = raw[:cm.start()].count('\n') + 1
-                bad.append('%s:%d — HTML 주석 안에 짝 없는 블록 주석 기호가 있다 '
-                           '(여는 것 %d개 · 닫는 것 %d개) — JS 주석을 **먼저** 걷는 '
-                           '검사기 6개에게는 여기서 주석이 열려 뒤쪽 글이 사라진다. '
-                           '토큰을 적지 말고 이름으로 말하라' % (p, ln, o, c))
+            ln = raw[:cm.start()].count('\n') + 1
+            # ★ B70-10ㄷ(청동 70차): 처음에는 **개수만** 비교했다. 그러면
+            #   `*/ … /*` 처럼 **순서가 뒤집힌** 주석(개수는 1:1)이 지나가고,
+            #   JS 주석을 먼저 걷는 여섯에게는 그 주석 **끝의 여는 기호**가
+            #   그대로 열린다. 그래서 개수가 아니라 **흐름**을 본다 — 왼쪽부터
+            #   읽어 가며 열린 채 끝나거나, 열리지 않은 채 닫히면 운다.
+            depth = 0
+            trouble = ''
+            for tk in re.finditer(r'/\*|\*/', body):
+                if tk.group(0) == '/*':
+                    depth += 1
+                else:
+                    depth -= 1
+                    if depth < 0:
+                        trouble = '열리지 않은 채 닫는 기호가 먼저 나온다'
+                        break
+            if not trouble and depth > 0:
+                trouble = '여는 기호가 닫히지 않은 채 주석이 끝난다'
+            if trouble:
+                bad.append('%s:%d — HTML 주석 안의 블록 주석 기호가 어긋난다 — %s. '
+                           'JS 주석을 **먼저** 걷는 검사기 6개에게는 여기서 주석이 '
+                           '열려 뒤쪽 글이 사라진다. 토큰을 적지 말고 이름으로 말하라'
+                           % (p, ln, trouble))
 
         t = HTML_COMMENT.sub(blank, raw)       # 아래 속성 훑기에서는 주석 안을 뺀다
         t = SCRIPT.sub(blank, t)               # 스크립트 안은 **진짜** JS 다
@@ -91,8 +110,32 @@ def main():
                            '걷기를 열어 뒤쪽 글을 삼킨다 (값: %s)'
                            % (p, ln, m.group(1), '/*' if '/*' in val else '*/', val[:40]))
 
-    print('HTML %d개 · 속성값 %d개 · HTML 주석 %d개를 봤다'
-          % (len(files), attrs_seen, comments_seen))
+        # ★ B70-10ㄱ(청동 70차): 머리글이 「`<style>` 바깥의 본문 글에 짝 없는
+        #   여는 기호가 있는가」도 본다고 **약속했는데 그 검사가 코드에 없었다.**
+        #   눈에 보이는 글에 여는 기호 하나만 있으면 16개 검사기가 그 뒤를 삼킨다.
+        #   (지금 0건이지만, 머리글이 「본다」고 말하는 것은 사람을 안심시킨다.)
+        text_only = re.sub(r'<[^>]*>', ' ', t)
+        for tk in re.finditer(r'/\*|\*/', text_only):
+            ln = text_only[:tk.start()].count('\n') + 1
+            bad.append('%s:%d — **본문 글**에 블록 주석 기호가 있다 — '
+                       '눈에 보이는 글이 검사기의 주석 걷기를 연다' % (p, ln))
+
+    # ★ B70-10ㄴ: `.js` 의 **문자열 안**도 본다. 16개 검사기 중 `.js` 도 걷는 것이
+    #   있으므로, `'image/*'` 같은 문자열이 똑같이 눈을 가린다. 문자열 밖의
+    #   진짜 주석은 건드리지 않는다.
+    js_strings = 0
+    for p in js_files:
+        raw = io.open(os.path.join(HERE, p), encoding='utf-8', errors='replace').read()
+        for m in JS_STR.finditer(raw):
+            val = m.group(0)[1:-1]
+            js_strings += 1
+            if '/*' in val or '*/' in val:
+                ln = raw[:m.start()].count('\n') + 1
+                bad.append('%s:%d — JS 문자열 안에 블록 주석 기호가 있다 (%s)'
+                           % (p, ln, val[:40]))
+
+    print('HTML %d개 · 속성값 %d개 · HTML 주석 %d개 · JS %d개의 문자열 %d개를 봤다'
+          % (len(files), attrs_seen, comments_seen, len(js_files), js_strings))
     if attrs_seen < 500:
         print('◀ 자체검사: 속성값이 %d개뿐 — 검사기가 글을 못 읽고 있다' % attrs_seen)
         return 1

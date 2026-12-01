@@ -922,6 +922,24 @@ h1, h2, .section-card h2 {
 
 <script src="../firebase-config.js"></script>
 <script src="../loading-watchdog.js?v=20261111a"></script>
+<script>
+/* ★ B70-14(청동 70차) — **파수꾼 파일을 못 받으면 저장이 조용해진다.**
+   A-772 는 다섯 자리를 `(window.archinodeWithTimeout || function (p) { return p; })(…)`
+   로 적었다 — 파수꾼이 없으면 그냥 통과시키는 되돌림이었다. A-773 이 그 되돌림을
+   뗐는데(그 중괄호가 check-silent-write.py 의 눈을 끊었다), 그러면 파수꾼을 못 받은
+   상태에서 `window.archinodeWithTimeout` 이 `undefined` → **TypeError** 가 되고,
+   같은 파일이 세우는 `archinodeSaveFailed` 도 없으므로 포털·내 계정은
+   **아무 말 없이** 끝난다. 게다가 쓰기가 **아예 시작되지 않는다** — A-770 이
+   고치려 한 그 모양이다.
+   ☆ 중괄호 없는 꼴로 되돌림을 되살린다. `Promise.resolve().then(…)` 없이,
+     약속을 그대로 돌려주는 한 줄이면 된다. 세우는 쪽이 먼저 돌았으면 이 줄은
+     아무 일도 하지 않는다. */
+window.archinodeWithTimeout = window.archinodeWithTimeout || function (p) { return p; };
+window.archinodeSaveFailed = window.archinodeSaveFailed || function (err, where) { try { console.error('[save] ' + (where || '?'), err); } catch (e) {} };
+window.archinodeSaveClear = window.archinodeSaveClear || function () {};
+window.archinodeIsTimeout = window.archinodeIsTimeout || function (err) { return !!(err && String(err.message || '') === 'ARCHINODE_TIMEOUT'); };
+</script>
+
 <script src="../brand-gate.js?v=20261125a"></script>
 <script src="../search.js?v=20261106a"></script>
 <script src="../lang.js?v=20261106a"></script>
@@ -1342,6 +1360,17 @@ document.querySelectorAll('.tab').forEach(tab => {
 });
 
 // ── 인증서 관리 ──
+/* ── 업로드 울타리: storage.rules 와 **같은 값**을 한 자리에 ──
+   `tools/check-upload-limits.py` 가 이 상수들을 `storage.rules` 와 맞춰 본다.
+   묻는 질문: **브라우저가 서버보다 더 허용하는가**(check-portal-maxlength.py 와 같다). */
+const UP_IMG_TYPES = ['image/jpeg', 'image/png', 'image/webp'];   // storage.rules isImage()
+const UP_CERT_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];  // isCertFile()
+const UP_IMG_MAX = 5 * 1024 * 1024;     // storage.rules underImageLimit()
+const UP_FILE_MAX = 50 * 1024 * 1024;   // storage.rules underFileLimit()
+const UP_BLOCKED = ['text/html', 'application/xhtml+xml', 'image/svg+xml',
+                    'text/javascript', 'application/javascript',
+                    'text/x-javascript', 'application/x-javascript'];  // notRenderable()
+
 function renderCertList(certs) {
     const wrap = document.getElementById('certList');
     if (!certs || certs.length === 0) {
@@ -1369,8 +1398,16 @@ document.getElementById('addCertBtn').addEventListener('click', async () => {
     if (!name) { pNote(pT('Certification name is required', '인증서 이름을 입력해 주세요.'), true); return; }
     if (!file) { pNote(pT('Please choose a certificate file', '인증서 파일을 선택해 주세요.'), true); return; }
     /* A-484 — 검수대장 */
-    const CERT_OK = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
-    if (CERT_OK.indexOf(String(file.type || '').split(';')[0].trim()) === -1) {
+    /* ★★ B70-11(청동 70차) — **검사기를 만족시키려고만 존재하는 상수가 있었다.**
+       A-774 가 `UP_CERT_TYPES` 를 `submitProduct` 안에 선언했는데 `bpUploadProblem`
+       도 `addCertBtn` 도 **쓰지 않았다** — 인증서 형식 검사는 여기 따로 있던
+       `CERT_OK` 가 했다. 즉 `check-upload-limits.py` 는 아무도 안 쓰는 상수를 보고
+       통과했고, **실제 문지기는 검사기 밖**이었다. 둘이 갈라지면 검사기가
+       거짓으로 통과한다 — 이 저장소가 거듭 밟은 「사본이 갈린다」의 가장 나쁜 판:
+       **사본 하나가 검사용 가짜**였다.
+       ☆ 그래서 상수를 이 한 자리로 올리고 `CERT_OK` 를 그 이름으로 바꿨다.
+         `bpUploadProblem`(제품 쪽)도 같은 것을 쓴다. */
+    if (UP_CERT_TYPES.indexOf(String(file.type || '').split(';')[0].trim()) === -1) {
         pNote(document.documentElement.lang !== 'en'
             ? '인증서는 PDF 또는 사진(JPG·PNG·WebP)만 올릴 수 있습니다.'
             : 'Certificates must be a PDF or an image (JPG, PNG, WebP).');
@@ -1378,7 +1415,7 @@ document.getElementById('addCertBtn').addEventListener('click', async () => {
     }
 
     /* A-774: 형식은 봤는데 **용량은 안 봤다.** storage.rules 는 50MB 아래만 받는다. */
-    if (file.size >= 50 * 1024 * 1024) {
+    if (file.size >= UP_FILE_MAX) {
         pNote(document.documentElement.lang !== 'en'
             ? '인증서 파일은 50MB 미만이어야 합니다 (고른 파일 약 '
               + Math.round(file.size / (1024 * 1024)) + 'MB).'
@@ -1392,14 +1429,23 @@ document.getElementById('addCertBtn').addEventListener('click', async () => {
     window.setLangText && window.setLangText(btn, "Uploading...", "올리는 중...");
 
     try {
+        /* ★★ B70-4(청동 70차) — **세 `await` 에 시간 제한이 없었다.** 오프라인이면
+           Firestore·Storage 쓰기는 거부되지도 풀리지도 않으므로(A-010 실측) 이
+           `await` 가 **영영 안 풀리고**, 그러면 `catch` 도 아래
+           `btn.disabled = false`(:1413)에도 **닿지 못해 단추가 「올리는 중…」으로
+           영구히 잠긴다.** 띠도 pNote 도 안 뜬다 — A-770 이 고치려 한 「조용한
+           저장」이 이 자리에 그대로 있었다. 새로 고치지 않으면 빠져나올 수 없다.
+           ☆ 올리기는 50MB 까지 받으므로 느린 회선에서 15초를 넘길 수 있다 —
+             파일 올리기만 **3분**, 나머지는 기본(15초)으로 둔다. */
         const ref = storage.ref(`certifications/${currentUser.uid}/${Date.now()}_${file.name}`);
-        await ref.put(file);
-        const fileUrl = await ref.getDownloadURL();
+        await window.archinodeWithTimeout(ref.put(file), 180000);
+        const fileUrl = await window.archinodeWithTimeout(ref.getDownloadURL(), 30000);
 
         const newCert = { name, issuer, fileUrl, issuedAt: new Date().toISOString().slice(0, 7) };
         const updatedCerts = [...(brandData.certifications || []), newCert];
 
-        await db.collection('brands').doc(currentUser.uid).update({ certifications: updatedCerts });
+        await window.archinodeWithTimeout(
+            db.collection('brands').doc(currentUser.uid).update({ certifications: updatedCerts }));
         brandData.certifications = updatedCerts;
         renderCertList(updatedCerts);
 
@@ -1408,13 +1454,26 @@ document.getElementById('addCertBtn').addEventListener('click', async () => {
         document.getElementById('certFile').value = '';
     } catch (err) {
         console.error('Certification upload error:', err);
-        pNote(pT('Upload failed. Please try again.', '업로드에 실패했습니다. 다시 시도해 주세요.'), true);
+        /* 시간 제한이면 「안 됐다」가 아니라 「모른다」다 — 띠가 그 말을 한다.
+           띠를 쓰는 까닭: pNote 는 7초 뒤 사라지는데, 「저장됐는지 모른다」는
+           **읽고 판단해야 하는 말**이라 닫을 때까지 남아야 한다. */
+        if (window.archinodeSaveFailed) window.archinodeSaveFailed(err, '인증서 추가');
+        else pNote(pT('Upload failed. Please try again.', '업로드에 실패했습니다. 다시 시도해 주세요.'), true);
     }
     btn.disabled = false;
     btn.innerHTML = '<i class="fas fa-plus"></i> Add Certification';
 });
 
+/* B70-1ㄴ: 다시 읽기까지 실패하면 **묵은 사본으로 더 지우지 못하게** 잠근다. */
+var bpCertLocked = false;
+
 async function deleteCertification(index) {
+    if (bpCertLocked) {
+        pNote(document.documentElement.lang !== 'en'
+            ? '인증서 목록을 서버에서 다시 읽지 못했습니다. 화면을 새로 고친 뒤 다시 시도해 주세요.'
+            : 'We could not re-read your certificate list. Please reload this page and retry.', true);
+        return;
+    }
     // A-561: 차단되면 언제나 false 인 confirm() 대신. 두 언어로 묻는다.
     if (!await pConfirm('Remove certification', '인증서 삭제',
                         'Remove this certification?', '이 인증서를 삭제하시겠습니까?',
@@ -1428,7 +1487,30 @@ async function deleteCertification(index) {
             db.collection('brands').doc(currentUser.uid).update({ certifications: updatedCerts }));
     } catch (err) {
         if (window.archinodeSaveFailed) window.archinodeSaveFailed(err, '인증서 삭제');
-        return;   // 화면의 사본은 그대로 — 저장된 것과 어긋나게 두지 않는다
+        /* ★★ B70-1ㄴ(청동 70차) — **지운 인증서가 되살아날 수 있었다.**
+           실패 뒤 `brandData` 를 그대로 두는 것이 A-770 의 의도였다(저장된 것과
+           어긋나게 두지 않는다). 그런데 시간 제한에서는 **쓰기가 취소되지 않고**
+           큐에 남는다. 그 상태에서 **다른** 인증서를 또 지우면 둘째 배열이
+           **묵은 `brandData`** 에서 계산된다:
+             [A,B,C] → A 삭제 → 큐에 [B,C]
+             띠를 보고 B 삭제 → brandData 는 아직 [A,B,C] → 큐에 [A,C]
+             연결 복구 → 순서대로 커밋 → 최종 [A,C] — **A 가 되살아난다.**
+           A-770 의 주석이 「더 나쁘다」고 적어 둔 바로 그 모양이 다른 길로 왔다.
+           ☆ 그래서 실패하면 **서버에서 다시 읽어** 화면과 사본을 맞춘다. 다시
+             읽기도 실패하면 **더 지우지 못하게 잠그고** 새로 고치라고 말한다 —
+             묵은 사본으로 두 번째 삭제를 계산하는 것보다 잠그는 쪽이 안전하다. */
+        try {
+            const fresh = await window.archinodeWithTimeout(
+                db.collection('brands').doc(currentUser.uid).get(), 10000);
+            const d = fresh && fresh.exists ? (fresh.data() || {}) : {};
+            brandData.certifications = d.certifications || [];
+            renderCertList(brandData.certifications);
+        } catch (e2) {
+            console.error('[인증서] 다시 읽기 실패', e2);
+            bpCertLocked = true;
+            renderCertList(brandData.certifications || []);
+        }
+        return;
     }
     brandData.certifications = updatedCerts;
     renderCertList(updatedCerts);
@@ -1846,13 +1928,6 @@ document.getElementById('submitProduct').addEventListener('click', async () => {
        ☆ 값이 갈라지지 않게 `tools/check-upload-limits.py` 가 이 상수들을
          `storage.rules` 와 맞춰 본다(check-portal-maxlength.py 와 같은 질문:
          **브라우저가 서버보다 더 허용하는가**). */
-    const UP_IMG_TYPES = ['image/jpeg', 'image/png', 'image/webp'];   // storage.rules isImage()
-    const UP_CERT_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
-    const UP_IMG_MAX = 5 * 1024 * 1024;     // storage.rules underImageLimit()
-    const UP_FILE_MAX = 50 * 1024 * 1024;   // storage.rules underFileLimit()
-    const UP_BLOCKED = ['text/html', 'application/xhtml+xml', 'image/svg+xml',
-                        'text/javascript', 'application/javascript',
-                        'text/x-javascript', 'application/x-javascript'];  // notRenderable()
     function bpUploadProblem(file, kind) {
         if (!file) return '';
         const ko = document.documentElement.lang !== 'en';

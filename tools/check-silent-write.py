@@ -19,7 +19,9 @@
 ☆ A-764 의 교훈: 「전수」는 무엇을 셌는지 말해야 한다. 여기서 센 것은
   **`await` 가 앞에 붙은 쓰기 호출**이다. `.then()` 으로 쓰는 자리나
   기다리지 않는(fire-and-forget) 쓰기는 이 검사가 세지 않는다 — 아래
-  NOT_COUNTED 가 그 수를 따로 말한다.
+  `BASELINE_NOT_COUNTED` 로 따로 못박아, 새 쓰기가 **처음부터 그늘로** 들어오면
+  운다. (B70-6: 처음에는 머리글이 `NOT_COUNTED` 를 약속했는데 그 이름이
+  **저장소에 없었다** — 출력 한 줄뿐이고 깔축이 없었다.)
 """
 import io, os, re, sys
 
@@ -32,9 +34,10 @@ BASELINE = 0          # 울타리·입 없는 쓰기. 늘면 **그리고 줄면*
 #   검사기가 보는 범위가 줄었는데 아무도 울지 않았다. 범위 자체를 못박는다.
 #   ☆ 이것이 A-764 의 교훈(「전수는 무엇을 셌는지 말해야 한다」)의 다음 걸음이다:
 #     말하는 것만으로는 모자라고, **그 수가 변하면 울어야** 한다.
-BASELINE_COUNTED = 38   # await 가 붙은 Firestore 쓰기
+BASELINE_COUNTED = 41   # await 가 붙은 Firestore 쓰기
+BASELINE_NOT_COUNTED = 34   # 기다리지 않는 쓰기(.then 꼴 등) — B70-6
 BASELINE_PAGES = 15     # 그런 쓰기가 있는 파일
-BASELINE_WATCHDOG = 3   # archinodeSaveFailed 를 catch 에서 부르는 쪽
+BASELINE_WATCHDOG = 3   # archinodeSaveFailed 를 catch 에서 부르는 **쪽**(자리가 아니라 파일)
 SKIP_DIR = ('.git', 'node_modules', 'photos')
 SKIP_PATH = ('assets/vendor/',)
 # tools/ 는 node 가 직접 돌려서 잡히지 않은 거부를 **크게** 찍고 0 아닌 값으로 죽는다.
@@ -131,8 +134,16 @@ def _looks_like_fn_head(head):
     if re.search(r'\bfunction$', before):
         return True
     # 제어문은 함수가 아니다
-    if re.search(r'\b(if|for|while|switch|catch|with)$', before):
+    # ★ B70-9(청동 70차): `for await (const x of it) {` 은 `before` 가
+    #   **`for await` 로 끝나** 아래 꼴에 안 걸렸고, 메서드 축약 규칙이 `await` 를
+    #   이름으로 읽어 **함수 머리**로 판정했다. 그러면 `enclosing_try` 가 거기서
+    #   멈춰 바깥의 멀쩡한 `try` 를 못 찾고 **거짓failure** 를 낸다. 0곳이라 잠복이었다.
+    if re.search(r'\b(for\s+await|if|for|while|switch|catch|with)$', before):
         return False
+    # ★ 계산된 이름 메서드(`[Symbol.iterator]() {`)는 `]` 로 끝나 어느 꼴에도 안 걸려
+    #   「함수 아님」이 됐다 — 이쪽은 **거짓통과** 방향이다. 역시 0곳이지만 막아 둔다.
+    if before.endswith(']'):
+        return True
     # 메서드 축약: 이름(앞에 async/get/set/* 가 올 수 있다)
     return bool(re.search(r'(?:^|[;{}\s,:])(?:async\s+|get\s+|set\s+|\*\s*)?'
                           r'[A-Za-z_$][\w$]*$', before))
@@ -197,6 +208,48 @@ def is_mute(body):
     return b.strip() == ''
 
 
+def statement_before(m, pos):
+    """pos 의 쓰기 호출이 속한 **문장**을 거슬러 올라 가져온다.
+
+    ★★ B70-5(청동 70차) — 처음에는 **글자 거리**로 봤다:
+         a = max(0, w.start() - 170); ctx = m[a:w.start()]
+         re.search(r'\bawait\b[^;{}]{0,200}$', ctx)
+      그래서 ㄱ) `await` 와 호출 사이에 **중괄호**가 들어오면 끊기고(A-772 가
+      바로 그것에 걸려 38 → 34 가 됐다) ㄴ) 거리가 170자를 넘으면 빠졌다.
+      `mask()` 는 주석·문자열을 **같은 길이의 공백**으로 바꾸므로 길이가 그대로
+      남는다 — 즉 **주석 한 줄을 끼우거나 체인을 한 줄 더 쪼개는 것만으로** 쓰기가
+      눈에서 사라졌다. 행동을 하나도 안 바꾸는 손질이 검사 범위를 줄인다.
+      ☆ 그래서 거리를 버리고 **괄호 깊이**로 문장 경계를 찾는다. 거꾸로 걸으며
+        닫는 괄호에서 깊이를 올리고 여는 괄호에서 내린다. 깊이 0 에서 만난
+        `;` `{` `}` 가 문장의 시작이다 — 괄호 안의 중괄호(인라인 함수·객체)는
+        깊이>0 이므로 멈추지 않는다.
+    """
+    d = 0
+    i = pos
+    while i > 0:
+        i -= 1
+        c = m[i]
+        if c in ')]':
+            d += 1
+        elif c in '([':
+            if d:
+                d -= 1
+            # ★ 깊이 0 에서 만난 여는 괄호는 **우리를 감싸는 호출**의 것이다.
+            #   `await window.archinodeWithTimeout( db.collection(..).update(` 처럼
+            #   `await` 가 그 **밖**에 있으므로 멈추면 안 된다 — 처음에 멈추게
+            #   했다가 센 것이 38 → 16 으로 떨어져 깔축이 잡아 줬다. 넘어간다.
+        elif c == '}':
+            d += 1
+        elif c == '{':
+            if d:
+                d -= 1
+            else:
+                break
+        elif c == ';' and d == 0:
+            break
+    return m[i:pos]
+
+
 def main():
     files = []
     for root, ds, fs in os.walk('.'):
@@ -225,12 +278,11 @@ def main():
         orig = io.open(p, encoding='utf-8', errors='replace').read()
         m = mask(orig)
         for w in WRITE.finditer(m):
-            a = max(0, w.start() - 170)
-            ctx = m[a:w.start()]
-            chain = ctx + m[w.start():w.start() + 40]
+            stmt = statement_before(m, w.start())
+            chain = stmt + m[w.start():w.start() + 40]
             if not re.search(r'\.\s*collection\s*\(|\.\s*doc\s*\(', chain):
                 continue
-            if not re.search(r'\bawait\b[^;{}]{0,200}$', ctx):
+            if not re.search(r'\bawait\b', stmt):
                 not_counted += 1
                 continue
             counted += 1
@@ -335,7 +387,11 @@ def main():
     if not called:
         print('◀ 자체검사: window.archinode* 를 부르는 자리가 하나도 없다 — 검사기 고장')
         return 1
+    # ★★ B70-6(청동 70차) — **셋 중 하나를 빼놓았다.** `counted` 만 못박혀 있으면
+    #   「세던 것이 세지 않는 쪽으로 넘어가는」 방향(A-772 가 낸 38→34)은 잡지만,
+    #   **반대 방향(새 쓰기가 처음부터 세지 않는 쪽으로 들어오는 것)은 조용하다.**
     for got, want, what in ((counted, BASELINE_COUNTED, 'await 가 붙은 쓰기'),
+                            (not_counted, BASELINE_NOT_COUNTED, '기다리지 않는 쓰기'),
                             (len(pages_that_write), BASELINE_PAGES, '쓰는 파일'),
                             (len(needs_watchdog), BASELINE_WATCHDOG, '파수꾼 부르는 쪽')):
         if got != want:
