@@ -680,7 +680,8 @@ h1, h2, .section-card h2 {
                         <i class="fas fa-cloud-upload-alt"></i>
                         <p data-en="Click or drag to upload image (JPG, PNG, max 5MB)" data-ko="눌러서 고르거나 끌어다 놓으세요 (JPG · PNG, 최대 5MB)">Click or drag to upload image (JPG, PNG, max 5MB)</p>
                         <p style="font-size:0.78rem;color:var(--ink-soft);margin-top:6px;" data-en="Optional — but a product with no photo shows &quot;Photo coming soon&quot; on the public page." data-ko="없어도 등록은 됩니다 — 다만 사진이 없는 제품은 공개 페이지에 「사진 준비 중」으로 보입니다.">Optional — but a product with no photo shows "Photo coming soon" on the public page.</p>
-                        <!-- A-774: accept 가 `image/*` 였다. storage.rules 는 jpeg|png|webp 만 받으므로
+                        <!-- A-774: accept 가 모든 이미지를 받게 되어 있었다(별표 와일드카드).
+     storage.rules 는 jpeg|png|webp 만 받으므로
      아이폰 기본 사진(HEIC)·GIF·AVIF·BMP·TIFF·SVG 가 **골라지고 거부됐다.**
      좁혀 적으면 iOS 사파리가 고르는 순간 **JPEG 로 바꿔 준다** — 고치는 동시에
      아이폰 손님이 그냥 되게 만든다. -->

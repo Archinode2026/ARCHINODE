@@ -50,9 +50,36 @@ def main():
 
     bad = []
     attrs_seen = 0
+    comments_seen = 0
     for p in files:
         raw = io.open(os.path.join(HERE, p), encoding='utf-8', errors='replace').read()
-        t = HTML_COMMENT.sub(blank, raw)       # 주석 안은 봐도 소용없다
+
+        # ★★ A-774 둘째 판 — **HTML 주석 안도 봐야 한다.**
+        #   첫 판은 「주석 안은 봐도 소용없다」고 적었다. **틀렸다.** 검사기들이
+        #   걷는 **순서가 다르다**: 실측으로 HTML 주석을 먼저 걷는 것이 9개,
+        #   **JS 주석을 먼저 걷는 것이 6개**다(check-bilingual-messages ·
+        #   check-css-cascade · check-firebase-tdz · check-overlay-layers ·
+        #   check-reduced-motion · check-rules-required). 뒤쪽 여섯에게는 **HTML
+        #   주석 안의 `/*` 도 주석을 연다.**
+        #   그리고 이것을 가르쳐 준 것은 내가 A-774 에서 **방금 쓴 주석**이었다:
+        #   `accept 가 \`image/*\` 였다` 라고 적는 순간 brand-portal/dashboard.html
+        #   의 **252줄(683~935)이 여섯 눈에서 다시 사라졌다.** 눈가림을 막는
+        #   검사기를 만들면서 그 설명문으로 눈가림을 만든 것이다 — **열 번째**로
+        #   같은 돌을 밟았다(A-492·A-531·A-604·A-606·A-703·A-717·A-753·A-756·A-774).
+        #   ☆ 교훈을 더 좁혀 적으면: **글로 토큰을 말하지 말고 이름으로 말하라**
+        #     (「별표 와일드카드」, 「블록 주석 여는 기호」).
+        for cm in HTML_COMMENT.finditer(raw):
+            comments_seen += 1
+            body = cm.group(0)
+            o, c = body.count('/*'), body.count('*/')
+            if o != c:
+                ln = raw[:cm.start()].count('\n') + 1
+                bad.append('%s:%d — HTML 주석 안에 짝 없는 블록 주석 기호가 있다 '
+                           '(여는 것 %d개 · 닫는 것 %d개) — JS 주석을 **먼저** 걷는 '
+                           '검사기 6개에게는 여기서 주석이 열려 뒤쪽 글이 사라진다. '
+                           '토큰을 적지 말고 이름으로 말하라' % (p, ln, o, c))
+
+        t = HTML_COMMENT.sub(blank, raw)       # 아래 속성 훑기에서는 주석 안을 뺀다
         t = SCRIPT.sub(blank, t)               # 스크립트 안은 **진짜** JS 다
         t = STYLE.sub(blank, t)                # CSS 주석도 진짜다
         for m in ATTR.finditer(t):
@@ -64,7 +91,8 @@ def main():
                            '걷기를 열어 뒤쪽 글을 삼킨다 (값: %s)'
                            % (p, ln, m.group(1), '/*' if '/*' in val else '*/', val[:40]))
 
-    print('HTML %d개 · 속성값 %d개를 봤다' % (len(files), attrs_seen))
+    print('HTML %d개 · 속성값 %d개 · HTML 주석 %d개를 봤다'
+          % (len(files), attrs_seen, comments_seen))
     if attrs_seen < 500:
         print('◀ 자체검사: 속성값이 %d개뿐 — 검사기가 글을 못 읽고 있다' % attrs_seen)
         return 1
