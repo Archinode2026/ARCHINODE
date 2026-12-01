@@ -1667,7 +1667,15 @@ async function updateDoc(collection, docId, status, reason, skipConfirm) {
     if (collection === 'articles' && status === 'approved' && !(prev && prev.publishedAt)) {
         updates.publishedAt = firebase.firestore.FieldValue.serverTimestamp();
     }
-    await db.collection(collection).doc(docId).update(updates);
+    /* A-770 — 전에는 울타리가 없어 규칙 거부가 조용했다. 더 나쁜 것은 아래
+       `logAdmin` 이 **쓰기가 됐다고 적는** 것이었다 — 활동 로그가 거짓이 된다. */
+    try {
+        await db.collection(collection).doc(docId).update(updates);
+    } catch (err) {
+        if (window.archinodeSaveFailed) window.archinodeSaveFailed(err, '심사 상태 저장');
+        else showToast('저장하지 못했습니다 — 다시 시도해 주세요.', 'warn');
+        return;   // 로그도 남기지 않는다 — 안 된 일을 됐다고 적지 않는다
+    }
     logAdmin({ action: collection === 'products' ? 'product.status' : 'article.status', target: { col: collection, id: docId, label: (prev && (prev.name || prev.title)) || '' }, from: (prev && prev.status) || '', to: status, note: (reason || '').trim() });   // 2단계: 활동 로그
     await loadAll();
 }

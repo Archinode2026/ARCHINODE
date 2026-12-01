@@ -1,0 +1,301 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""조용한 저장 실패를 막는다 (A-770 · 청동 68의 B68-5)
+
+무엇을 보는가 — **`await` 가 붙은 Firestore 쓰기**(`.set(` `.update(` `.add(`
+`.delete(`)가 전부 ㄱ) 같은 함수 안의 `try` 에 싸여 있고, ㄴ) 그 `catch` 가
+**사람에게 말하는가**.
+
+왜 두 가지인가: 빈 `catch {}` 는 울타리가 없는 것과 **똑같이 조용하다.**
+규칙이 거부해도 사장님은 「저장」을 누른 뒤 아무것도 보지 못한다.
+
+왜 「같은 함수 안」인가: 바깥 함수의 `try` 는 안쪽 `async` 함수가 돌려준
+약속의 거부를 **잡지 못한다.** 그래서 중괄호를 거슬러 오를 때 함수 경계를
+만나면 거기서 멈춘다 — 그러지 않으면 거짓통과가 된다.
+
+☆ A-756 의 교훈: 중괄호로 글을 쪼개는 일은 **주석과 문자열 안의 중괄호에
+  derail 된다.** 그래서 먼저 주석·문자열을 같은 길이의 공백으로 가리고,
+  가린 글에서 세고, 보고할 때만 원본 자리를 쓴다.
+☆ A-764 의 교훈: 「전수」는 무엇을 셌는지 말해야 한다. 여기서 센 것은
+  **`await` 가 앞에 붙은 쓰기 호출**이다. `.then()` 으로 쓰는 자리나
+  기다리지 않는(fire-and-forget) 쓰기는 이 검사가 세지 않는다 — 아래
+  NOT_COUNTED 가 그 수를 따로 말한다.
+"""
+import io, os, re, sys
+
+BASELINE = 0          # 울타리·입 없는 쓰기. 늘면 **그리고 줄면** 운다.
+SKIP_DIR = ('.git', 'node_modules', 'photos')
+SKIP_PATH = ('assets/vendor/',)
+# tools/ 는 node 가 직접 돌려서 잡히지 않은 거부를 **크게** 찍고 0 아닌 값으로 죽는다.
+SKIP_PREFIX = ('tools/',)
+# ★ 처음에는 「말하는 방식」을 열거했다 — showToast·archinodeSaveFailed 만.
+# 그러자 **멀쩡한 28곳이 울었다**: 쪽마다 제 방식으로 말한다(showMsg,
+# errorMsg.textContent, err.innerHTML, msg.style.display…). 열거하는 쪽은
+# 쪽이 늘 때마다 썩는다. 그래서 **뒤집었다** — 「침묵」을 정의한다.
+# 아래 것들만 남은 catch 는 사람에게 아무 말도 하지 않는다. 그 밖에 뭐라도
+# 남으면 말한다고 본다(거짓failure 쪽으로 기울이지 않는다 — 전역
+# unhandledrejection 그물이 뒤를 받친다).
+MUTE = (
+    re.compile(r'\bconsole\s*\.\s*\w+\s*\([^()]*(\([^()]*\)[^()]*)*\)\s*;?'),
+    re.compile(r'\breturn\b[^;}]*;?'),                       # 그냥 빠져나간다
+    re.compile(r'\b[\w$.\[\]]*\bdisabled\s*=\s*[^;}]+;?'),   # 단추만 되살린다
+    re.compile(r'\b[\w$.\[\]]*\b(classList\s*\.\s*remove)\s*\([^()]*\)\s*;?'),
+    re.compile(r'[\s;]+'),
+)
+WRITE = re.compile(r'\.(update|set|add|delete)\s*\(')
+
+
+def mask(t):
+    """주석·문자열을 같은 길이의 공백으로 가린다. 길이와 자리는 그대로."""
+    out = list(t)
+    i, n = 0, len(t)
+    while i < n:
+        c = t[i]
+        if c == '/' and i + 1 < n and t[i + 1] == '/':
+            j = t.find('\n', i)
+            j = n if j < 0 else j
+            for k in range(i, j):
+                out[k] = ' '
+            i = j
+        elif c == '/' and i + 1 < n and t[i + 1] == '*':
+            j = t.find('*/', i + 2)
+            j = n if j < 0 else j + 2
+            for k in range(i, j):
+                if t[k] != '\n':
+                    out[k] = ' '
+            i = j
+        elif c in '"\'`':
+            q, j = c, i + 1
+            while j < n:
+                if t[j] == '\\':
+                    j += 2
+                    continue
+                if t[j] == q:
+                    j += 1
+                    break
+                if t[j] == '\n' and q != '`':
+                    break
+                j += 1
+            for k in range(i, min(j, n)):
+                if t[k] != '\n':
+                    out[k] = ' '
+            i = min(j, n)
+        else:
+            i += 1
+    return ''.join(out)
+
+
+FN_END = (re.compile(r'=>\s*$'),
+          re.compile(r'\bfunction\b[\w$\s]*\([^()]*\)\s*$'))
+
+
+def enclosing_try(m, pos):
+    """pos 를 감싸는 블록을 거슬러 올라, **같은 함수 안**의 try 를 찾는다.
+    돌려주는 것: (찾았나, try 블록이 끝나는 자리) — catch 몸통을 읽기 위해."""
+    depth = 0
+    i = pos
+    while i > 0:
+        i -= 1
+        c = m[i]
+        if c == '}':
+            depth += 1
+        elif c == '{':
+            if depth:
+                depth -= 1
+                continue
+            head = m[max(0, i - 200):i]
+            if re.search(r'\btry\s*$', head):
+                return True, i
+            if any(r.search(head) for r in FN_END):
+                return False, -1          # 함수 경계 — 더 오를 수 없다
+    return False, -1
+
+
+def block_end(m, open_brace):
+    d = 0
+    for j in range(open_brace, len(m)):
+        if m[j] == '{':
+            d += 1
+        elif m[j] == '}':
+            d -= 1
+            if d == 0:
+                return j
+    return -1
+
+
+def catch_body(m, orig, try_open):
+    """try 블록 뒤의 catch 몸통을 원본에서 돌려준다."""
+    e = block_end(m, try_open)
+    if e < 0:
+        return None
+    tail = m[e + 1:e + 120]
+    cm = re.match(r'\s*catch\s*(\([^)]*\))?\s*\{', tail)
+    if not cm:
+        return ''          # catch 가 없다(finally 만 등) — 말하는 입이 없다
+    co = e + 1 + cm.end() - 1
+    ce = block_end(m, co)
+    return orig[co + 1:ce] if ce > 0 else ''
+
+
+def is_mute(body):
+    """이 catch 몸통이 사람에게 아무 말도 하지 않는가."""
+    b = mask(body)
+    prev = None
+    while prev != b:                 # 지울 것이 더 없을 때까지
+        prev = b
+        for r in MUTE:
+            b = r.sub(' ', b)
+    return b.strip() == ''
+
+
+def main():
+    files = []
+    for root, ds, fs in os.walk('.'):
+        ds[:] = [d for d in ds if d not in SKIP_DIR]
+        for f in fs:
+            if not f.endswith(('.html', '.js')):
+                continue
+            p = os.path.join(root, f).replace('\\', '/')
+            if p.startswith('./'):
+                p = p[2:]
+            if any(s in p for s in SKIP_PATH):
+                continue
+            if any(p.startswith(s) for s in SKIP_PREFIX):
+                continue
+            files.append(p)
+    files.sort()
+
+    counted = 0
+    not_counted = 0
+    bad = []
+    pages_that_write = set()
+    needs_watchdog = set()
+    mail_quiet = 0
+
+    for p in files:
+        orig = io.open(p, encoding='utf-8', errors='replace').read()
+        m = mask(orig)
+        for w in WRITE.finditer(m):
+            a = max(0, w.start() - 170)
+            ctx = m[a:w.start()]
+            chain = ctx + m[w.start():w.start() + 40]
+            if not re.search(r'\.\s*collection\s*\(|\.\s*doc\s*\(', chain):
+                continue
+            if not re.search(r'\bawait\b[^;{}]{0,200}$', ctx):
+                not_counted += 1
+                continue
+            counted += 1
+            pages_that_write.add(p)
+            ok, topen = enclosing_try(m, w.start())
+            ln = orig[:w.start()].count('\n') + 1
+            if not ok:
+                bad.append((p, ln, w.group(1), '울타리 없음'))
+                continue
+            body = catch_body(m, orig, topen)
+            if body is None:
+                bad.append((p, ln, w.group(1), 'try 가 안 닫힌다'))
+            elif is_mute(body):
+                # ★ `chain` 은 **가린 글**이라 문자열이 공백이다 — 이름은 보이지
+                #   않는다(처음엔 여기서 찾다가 「mail 면제 0곳」이 나왔다).
+                #   가리기는 중괄호를 세는 데만 쓰고, **이름은 원본에서** 읽는다.
+                raw = orig[max(0, w.start() - 170):w.start() + 40]
+                if re.search(r"""\.\s*collection\s*\(\s*['"]mail['"]\s*\)""", raw):
+                    # ★ 면제 — `mail` 컬렉션은 **일부러** 조용하다. 본 저장(신청·구독)은
+                    #   이미 끝났고, 알림 메일이 실패했다고 손님에게 「제출 실패」라고
+                    #   말하면 **거짓말**이 된다. 다만 콘솔에는 적어야 한다.
+                    #   ※ 남는 위험: 이러면 어드민 알림이 조용히 안 갈 수 있다.
+                    #     그것은 「저장이 조용히 실패한다」와 다른 문제이고,
+                    #     admin/bim-requests.html 의 주석이 같은 모양을 이미 적어 뒀다.
+                    mail_quiet += 1
+                    if 'console' not in mask(body):
+                        bad.append((p, ln, w.group(1), 'mail 실패를 콘솔에도 안 적는다'))
+                    continue
+                why = '빈 catch' if not body.strip() else 'catch 가 입을 다문다'
+                bad.append((p, ln, w.group(1), why))
+            elif 'archinodeSaveFailed' in body:
+                needs_watchdog.add(p)
+
+    # ★ `archinodeSaveFailed` 를 **부르는** 쪽은 파수꾼을 읽어야 한다. 「쓰면
+    #   무조건 읽어라」로 두었더니 멀쩡한 공개 쪽 8곳이 울었다 — 그 쪽들은 제
+    #   방식으로 이미 말한다. 없는 함수를 부르는 것만 잘못이다.
+    nowatch = []
+    for p in sorted(needs_watchdog):
+        t = io.open(p, encoding='utf-8', errors='replace').read()
+        if p.endswith('.js'):
+            continue              # js 는 제 쪽이 읽어 주는지 여기서 알 수 없다
+        if 'loading-watchdog.js' not in t:
+            nowatch.append(p)
+
+    # ★ 쪽이 파수꾼을 **읽는지**만 보면 모자란다 — 그 함수를 **세우는 파일**을
+    #   읽는지도 봐야 한다. 부르는 자리는 모두
+    #   `if (window.archinodeX) window.archinodeX(...)` 꼴이라, 이름이 바뀌거나
+    #   세우는 파일을 안 읽으면 **조용한 빈 동작**이 된다(깨뜨리기로 확인:
+    #   `archinodeSaveFailed` 를 `...XX` 로 바꿨더니 검사기가 울지 않았다).
+    #   ★ 처음엔 「전부 loading-watchdog.js 에 있다」고 가정했다가
+    #     `window.archinodeLang`(lang.js 가 세운다)에서 거짓failure 가 났다.
+    #     세우는 자리는 **저장소 전체에서** 찾는다.
+    DEF = re.compile(r'window\.(archinode\w+)\s*=\s*(?!=)')
+    defined_in = {}
+    for q in files:
+        t = io.open(q, encoding='utf-8', errors='replace').read()
+        for mm in DEF.finditer(t):
+            defined_in.setdefault(mm.group(1), set()).add(q)
+
+    called = {}
+    for q in files:
+        t = io.open(q, encoding='utf-8', errors='replace').read()
+        for mm in re.finditer(r'window\.(archinode\w+)\s*\(', t):
+            called.setdefault(mm.group(1), set()).add(q)
+
+    for name in sorted(called):
+        homes = defined_in.get(name)
+        if not homes:
+            bad.append(('(저장소)', 0, name, '부르는 데가 있는데 세우는 데가 없다'))
+            continue
+        for caller in sorted(called[name]):
+            if caller in homes:
+                continue                      # 제 파일에서 세운다
+            if not caller.endswith('.html'):
+                continue                      # .js 는 어느 쪽이 읽는지 여기서 모른다
+            page = io.open(caller, encoding='utf-8', errors='replace').read()
+            srcs = re.findall(r'src="([^"?]+)', page)
+            base = os.path.dirname(caller)
+            got = set()
+            for sr in srcs:
+                got.add(os.path.normpath(os.path.join(base, sr)).replace('\\', '/'))
+            if not (homes & got):
+                bad.append((caller, 0, name,
+                            '부르는데 세우는 파일(%s)을 읽지 않는다' % ', '.join(sorted(homes))))
+
+    # 마지막 그물 자체가 있는지 — 떼어도 위 검사들은 모두 조용했다(깨뜨리기로 확인).
+    wd = io.open('loading-watchdog.js', encoding='utf-8').read()
+    if not re.search(r"""addEventListener\s*\(\s*['"]unhandledrejection['"]""", wd):
+        bad.append(('loading-watchdog.js', 0, 'unhandledrejection',
+                    '마지막 그물이 없다 — 잡히지 않은 거부가 다시 조용해진다'))
+
+    print('기다리는 쓰기 %d곳(세지 않은 쓰기 %d곳) · 쓰는 쪽 %d · 파수꾼 부르는 쪽 %d · '
+          'mail 면제 %d곳 · 파수꾼 함수 %d개'
+          % (counted, not_counted, len(pages_that_write), len(needs_watchdog),
+             mail_quiet, len(called)))
+    for p, ln, k, why in bad:
+        print('  ◀ %s:%d  .%s(  — %s' % (p, ln, k, why))
+    for p in nowatch:
+        print('  ◀ %s — archinodeSaveFailed 를 부르는데 loading-watchdog.js 를 읽지 않는다' % p)
+
+    # 제 발 저리기: 셀 것이 아예 없으면 검사기가 고장난 것이다
+    if not called:
+        print('◀ 자체검사: window.archinode* 를 부르는 자리가 하나도 없다 — 검사기 고장')
+        return 1
+    if counted < 20:
+        print('◀ 자체검사: 기다리는 쓰기가 %d곳뿐 — 검사기가 글을 못 읽고 있다' % counted)
+        return 1
+    n = len(bad) + len(nowatch)
+    if n != BASELINE:
+        print('◀ 조용한 쓰기 %d곳 — 기준은 %d' % (n, BASELINE))
+        return 1
+    print('통과 — 조용히 실패하는 저장이 없다')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

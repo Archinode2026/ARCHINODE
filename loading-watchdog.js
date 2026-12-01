@@ -108,3 +108,116 @@
     start();
   }
 })();
+
+/* ─────────────────────────────────────────────────────────────────────
+ * 저장 실패 감시견 (A-770, 2026-12-01 · 청동 68의 B68-5)
+ *
+ * 왜 필요한가:
+ *   저장 손잡이가 `async` 인데 try/catch 가 없으면, 규칙이 쓰기를 거부해도
+ *   **아무 일도 일어나지 않는다** — `await` 가 던지고, 손잡이가 돌려준 약속이
+ *   잡히지 않은 채 버려지고, 성공 표시를 켜는 줄에 **닿지 못한다.** 사장님은
+ *   「저장」을 눌렀고 화면은 조용하다. 눌렀는지 안 눌렀는지도 알 수 없다.
+ *   (실측: 저장소 전체에 `unhandledrejection` 듣는 자리가 **0곳**이었다.
+ *    기다리는 Firestore 쓰기 35곳 중 울타리 없는 곳이 5곳 — 청동이 짚은 3곳
+ *    외에 admin/dashboard.html·auth/profile.html 도 그랬다. ☆ A-764 의 교훈:
+ *    「전수」는 무엇을 셌는지 말해야 한다 — 여기서는 `await` 가 붙은 쓰기다.)
+ *
+ * 하는 일:
+ *   ㄱ. `archinodeSaveFailed(err, '무엇')` — 읽을 수 있는 띠를 띄운다.
+ *       **성공 표시(`save-msg`)는 건드리지 않는다.** 건드리면 다음 성공 때
+ *       실패 글자가 그대로 보인다(그 자리를 다시 그리는 코드가 없다).
+ *   ㄴ. `archinodeSaveClear()` — 저장을 다시 시도할 때 지난 띠를 치운다.
+ *   ㄷ. 잡히지 않은 거부를 **듣는다.** 다만 띠는 **Firestore 오류 코드**일 때만
+ *       띄운다. 왜 좁히는가: SDK 자체가 막힌 환경(사내 방화벽·광고 차단기,
+ *       그리고 **248쪽 브라우저 검사가 도는 컨테이너**)에서는 `firebase is not
+ *       defined` 같은 TypeError 가 쏟아진다. 거기에도 띠를 띄우면 멀쩡한 화면을
+ *       망치고, 검사가 세는 초점 자리·대비 자리의 **수를 흔든다.** 코드가 없는
+ *       거부는 콘솔에만 적는다.
+ *   띠는 **부를 때 만든다** — 평소 DOM 에 없으므로 검사가 세는 수를 바꾸지 않는다.
+ * ───────────────────────────────────────────────────────────────────── */
+(function () {
+  /* Firestore 가 쓰는 gRPC 코드들 — 이 중 하나면 「서비스가 거절했다」가 맞다 */
+  var FS_CODES = {
+    'permission-denied': 1, 'unauthenticated': 1, 'unavailable': 1,
+    'failed-precondition': 1, 'resource-exhausted': 1, 'deadline-exceeded': 1,
+    'aborted': 1, 'invalid-argument': 1, 'not-found': 1, 'already-exists': 1,
+    'out-of-range': 1, 'internal': 1, 'data-loss': 1, 'cancelled': 1,
+    'unimplemented': 1
+  };
+
+  function ko() { return document.documentElement.lang !== 'en'; }
+
+  function why(err) {
+    var c = err && err.code ? String(err.code) : '';
+    if (c === 'permission-denied' || c === 'unauthenticated') {
+      return [ 'You may not have permission to save this, or your sign-in expired. Sign in again and retry.',
+               '이 내용을 저장할 권한이 없거나 로그인이 만료되었습니다. 다시 로그인한 뒤 시도해 주세요.' ];
+    }
+    if (c === 'unavailable' || c === 'deadline-exceeded') {
+      return [ 'We could not reach the service. Check your connection and retry.',
+               '서비스에 닿지 못했습니다. 연결을 확인한 뒤 다시 시도해 주세요.' ];
+    }
+    return [ 'We could not save your change. Nothing was saved — please retry.',
+             '변경을 저장하지 못했습니다. 저장된 것은 없습니다 — 다시 시도해 주세요.' ];
+  }
+
+  function clear() {
+    var b = document.getElementById('archinodeSaveBanner');
+    if (b && b.parentNode) b.parentNode.removeChild(b);
+  }
+
+  function show(err, where) {
+    clear();
+    var txt = why(err);
+    var b = document.createElement('div');
+    b.id = 'archinodeSaveBanner';
+    b.setAttribute('role', 'alert');
+    b.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:20px;' +
+      /* 층 규약(A-629): 모달 100001 이상 > 머리글 100000 > 쿠키 고지 99999.
+         ★ 처음 99999 로 두었다가 check-overlay-layers.py 가 울었다 — 쿠키 고지와
+           같은 층이고 머리글 **아래**였다. 이 띠는 **모달 안에서 저장할 때도**
+           보여야 한다(어드민 심사 모달의 saveReviewStatus 가 그렇다), 그래서
+           모달보다 위로 둔다. */
+      'z-index:100002;max-width:min(34em,calc(100vw - 24px));box-sizing:border-box;' +
+      'display:flex;align-items:flex-start;gap:12px;padding:14px 16px;' +
+      'background:#fef2f2;border:1px solid #b91c1c;border-radius:4px;' +
+      'box-shadow:0 6px 24px rgba(0,0,0,0.14);';
+    var ic = document.createElement('i');
+    ic.className = 'fas fa-triangle-exclamation';
+    ic.setAttribute('aria-hidden', 'true');
+    ic.style.cssText = 'color:#7f1d1d;margin-top:2px;flex:none;';
+    var p = document.createElement('p');
+    p.setAttribute('data-en', txt[0]);
+    p.setAttribute('data-ko', txt[1]);
+    p.textContent = ko() ? txt[1] : txt[0];
+    p.style.cssText = 'margin:0;font-size:0.88rem;line-height:1.7;color:#7f1d1d;flex:1 1 auto;';
+    var x = document.createElement('button');
+    x.type = 'button';
+    x.setAttribute('data-en', 'Dismiss');
+    x.setAttribute('data-ko', '닫기');
+    x.setAttribute('aria-label', ko() ? '닫기' : 'Dismiss');
+    x.textContent = ko() ? '닫기' : 'Dismiss';
+    x.style.cssText = 'flex:none;min-height:44px;padding:0 14px;border:1px solid #7f1d1d;' +
+      'background:#fff;color:#7f1d1d;border-radius:3px;font-size:0.82rem;font-weight:600;cursor:pointer;';
+    x.addEventListener('click', clear);
+    b.appendChild(ic); b.appendChild(p); b.appendChild(x);
+    document.body.appendChild(b);
+    if (window.applyLangAgain) { try { window.applyLangAgain(); } catch (e) {} }
+    try { x.focus({ preventScroll: true }); } catch (e) {}
+    try {
+      console.error('[save] ' + (where || '?') + ' — ' +
+                    ((err && (err.code || err.message)) || err));
+    } catch (e) {}
+  }
+
+  window.archinodeSaveFailed = show;
+  window.archinodeSaveClear = clear;
+
+  /* 마지막 그물. 코드가 없는 거부는 **콘솔에만** — 위 주석의 ㄷ 참고. */
+  window.addEventListener('unhandledrejection', function (ev) {
+    var err = ev && ev.reason;
+    try { console.error('[unhandled] ', err); } catch (e) {}
+    var c = err && err.code ? String(err.code) : '';
+    if (FS_CODES[c]) show(err, 'unhandledrejection');
+  });
+})();

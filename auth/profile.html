@@ -605,14 +605,20 @@ function pwSayKeepIcon(box, en, ko) {
 // ── 프로필 저장 ──
 document.getElementById('profileForm').addEventListener('submit', async (e) => {
     e.preventDefault();
-    await db.collection('users').doc(currentUser.uid).update({
-        displayName: document.getElementById('editName').value.trim(),
-        company: document.getElementById('editCompany').value.trim(),
-        jobTitle: document.getElementById('editJobTitle').value.trim(),
-        industry: document.getElementById('editIndustry').value,
-        phone: document.getElementById('editPhone').value.trim(),
-        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-    });
+    if (window.archinodeSaveClear) window.archinodeSaveClear();   // A-770
+    try {
+        await db.collection('users').doc(currentUser.uid).update({
+            displayName: document.getElementById('editName').value.trim(),
+            company: document.getElementById('editCompany').value.trim(),
+            jobTitle: document.getElementById('editJobTitle').value.trim(),
+            industry: document.getElementById('editIndustry').value,
+            phone: document.getElementById('editPhone').value.trim(),
+            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        });
+    } catch (err) {   // A-770 — 전에는 거부가 조용했다
+        if (window.archinodeSaveFailed) window.archinodeSaveFailed(err, '프로필 저장');
+        return;
+    }
     const msg = document.getElementById('profileSaveMsg');
     msg.classList.add('show');
     setTimeout(() => msg.classList.remove('show'), 3000);
