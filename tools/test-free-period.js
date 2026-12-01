@@ -22,7 +22,13 @@ function ok(cond, name, got) {
 }
 function eq(a, b, name) { ok(String(a) === String(b), name, a); }
 
-const D = (y, m, d, h) => new Date(y, m - 1, d, h || 0);
+/* ★ B67-1(2026-12-01): 전에는 `new Date(y, m-1, d, h)` — **현지 성분**이었다.
+   그러면 돌리는 기계의 시간대가 바뀔 때 **같은 시험이 다른 순간을 재게** 된다
+   (UTC+14 에서 돌려 보니 `1/15 승인 → 4/14` 가 나왔다 — 모듈이 아니라
+   시험 입력이 전날로 옮겨간 것이다). 이 모듈의 계약은 **서울 벽시계**이므로
+   시험 입력도 서울 벽시계로 못 박는다. 그러면 어느 시간대에서 돌려도 같다. */
+const SEOUL = (y, m, d, h) => new Date(Date.UTC(y, m - 1, d, (h || 0) - 9));
+const D = SEOUL;
 const txt = v => fp.fpDateText(v);
 
 /* ── 1. 기본 계산 ── */
@@ -57,9 +63,16 @@ eq(txt(fp.fpFreeUntil(D(2026, 11, 26).getTime())), '2027-02-26', '밀리초 숫�
 const a = D(2026, 11, 26);
 eq(fp.fpStatus(a, D(2026, 11, 26, 1)).state, 'active',  '승인 당일은 무료 중');
 eq(fp.fpStatus(a, D(2027,  2, 25)).state,    'active',  '하루 전은 무료 중');
-eq(fp.fpStatus(a, D(2027,  2, 26)).state,    'expired', '종료일 당일은 만료');
+/* ★ B67-5(2026-12-01): 전에는 **종료일 당일을 만료**로 봤다. 그런데 같은 상태에서
+   `fpBilling` 은 `fpDayDiff` 로 날짜만 보아 그 날을 「0일 남음」으로 셌다 — 그래서
+   어드민 모달에 「무료 기간 종료 2026-12-01」 바로 밑에 「유료 전환까지 0일
+   (2026-12-01)」이 붙었다. 라벨이 「2026-12-01까지 무료」라고 적어 놓고 그 날
+   00:00에 끝났다고 말한 것이다. **그 날은 아직 무료**로 바꿨다. */
+eq(fp.fpStatus(a, D(2027,  2, 26)).state,    'active',  '종료일 당일은 아직 무료 (B67-5)');
+eq(fp.fpStatus(a, D(2027,  2, 27)).state,    'expired', '종료일 다음 날부터 만료');
 eq(fp.fpStatus(a, D(2027,  3,  1)).state,    'expired', '지난 뒤는 만료');
-eq(fp.fpStatus(a, D(2027,  2, 26)).daysLeft, 0,         '만료면 daysLeft 0');
+eq(fp.fpStatus(a, D(2027,  2, 26)).daysLeft, 0,         '종료일 당일은 daysLeft 0');
+eq(fp.fpStatus(a, D(2027,  2, 27)).daysLeft, 0,         '만료면 daysLeft 0');
 eq(fp.fpStatus(a, D(2027,  2, 24)).daysLeft, 2,         '이틀 전이면 2');
 
 /* ── 6. 문구 — 두 언어가 **둘 다** 있고 비어 있지 않다 (A-492) ── */
@@ -74,9 +87,14 @@ eq(fp.fpStatus(a, D(2027,  2, 24)).daysLeft, 2,         '이틀 전이면 2');
 ok(/2027-02-26/.test(fp.fpLabel(fp.fpStatus(a, D(2026, 12, 1))).ko), '무료 중 문구에 종료일이 들어간다');
 ok(/2027-02-26/.test(fp.fpLabel(fp.fpStatus(a, D(2027, 5, 1))).ko),  '만료 문구에도 종료일이 들어간다');
 
-/* ── 7. 날짜 글자는 현지 기준 (toISOString 은 UTC 라 한국에서 하루 밀린다) ── */
-eq(txt(D(2026, 11, 26, 23)), '2026-11-26', '밤 11시도 그날로 적힌다');
-eq(txt(D(2026, 1, 5)), '2026-01-05', '한 자리 달·일에 0을 채운다');
+/* ── 7. 날짜 글자는 **서울 기준** (B67-1) ──
+   전에는 `D(2026,11,26,23)` 처럼 **현지 성분**으로 만들어 재서, 돌리는 기계의
+   시간대가 바뀌면 같은 시험이 다른 것을 재고 있었다. 실제 입력은 Firestore
+   Timestamp 곧 **UTC 순간**이므로, 순간을 글자로 적어 못 박는다. */
+eq(txt(new Date('2026-11-26T14:00:00Z')), '2026-11-26', '서울 23:00 은 그날로 적힌다');
+eq(txt(new Date('2026-11-26T15:30:00Z')), '2026-11-27', '서울 00:30 은 다음 날로 적힌다');
+eq(txt(new Date('2026-11-26T00:00:00Z')), '2026-11-26', '서울 09:00 은 그날');
+eq(txt(new Date('2026-01-05T03:00:00Z')), '2026-01-05', '한 자리 달·일에 0을 채운다');
 
 /* ── 8. 사본이 갈라지지 않는지 — 쓰는 쪽을 글자로 센다 ── */
 const USERS = ['admin/dashboard.html', 'brand-portal/dashboard.html'];
@@ -156,7 +174,7 @@ ok(!/getMonth\(\)\s*\+\s*3\b/.test(fpCode), '3 을 코드에 직접 박지 않�
 /* ── 11. 청구 (A-750) ──────────────────────────────────────────
    「언제까지 무료인지」와 「언제부터 유료인지」는 이어진 하나의 선이다.
    경계에서 답이 갈리면 어드민과 브랜드가 다른 날짜를 본다. */
-const BD = (y, m, d) => new Date(y, m - 1, d);
+const BD = (y, m, d) => SEOUL(y, m, d, 0);   /* B67-1: 서울 벽시계 */
 const B = (o) => Object.assign({}, o);
 
 /* 승인 2026-09-01 → 무료는 2026-12-01 까지 */
@@ -189,14 +207,16 @@ eq(fp.fpBilling(B({ approvedAt: '아무거나' }), BD(2026, 12, 2)).state, 'none
    '못 읽는 approvedAt 은 none');
 
 /* 공지 보냈는지가 **문구에 드러나야** 한다 */
-ok(/공지 안 보냄/.test(fp.fpBillingLabel(B({ approvedAt: ap }), BD(2026, 11, 20)).ko),
+ok(/공지 안 보냄/.test(fp.fpBillingLabel(B({ approvedAt: ap }), BD(2026, 11, 20), { internal: true }).ko),
    '공지 안 보냈으면 문구가 그렇게 말한다');
-ok(/공지 보냄/.test(fp.fpBillingLabel(B({ approvedAt: ap, billingNoticeAt: BD(2026, 11, 15) }), BD(2026, 11, 20)).ko),
+ok(/공지 보냄/.test(fp.fpBillingLabel(B({ approvedAt: ap, billingNoticeAt: BD(2026, 11, 15) }), BD(2026, 11, 20), { internal: true }).ko),
    '공지 보냈으면 문구가 그렇게 말한다');
 
 /* 날 세기는 **날짜만** 본다 — 시·분이 섞이면 접속 시각에 답이 갈린다 */
-eq(fp.fpDayDiff(BD(2026, 12, 1), new Date(2026, 10, 30, 23, 59)), 1, '하루 차이는 시각과 무관하게 1');
-eq(fp.fpDayDiff(BD(2026, 12, 1), new Date(2026, 11, 1, 0, 1)), 0, '같은 날은 0');
+eq(fp.fpDayDiff(new Date('2026-12-01T00:00:00+09:00'),
+                new Date('2026-11-30T23:59:00+09:00')), 1, '하루 차이는 시각과 무관하게 1');
+eq(fp.fpDayDiff(new Date('2026-12-01T00:01:00+09:00'),
+                new Date('2026-12-01T23:59:00+09:00')), 0, '같은 날은 0');
 
 /* 가격 문구는 한 곳에만 */
 const fpCode2 = fpCode;
@@ -215,7 +235,101 @@ ok(!/EUR 10 \/ month['"][\s\S]{0,400}EUR 10 \/ month/.test(fpCode2), '가격 문
     ok(!!L.en && !!L.ko, st + ' 문구에 두 언어가 다 있다');
 });
 
+/* ── 14b. B67-2 — **어드민 전용 꼬리는 옵트인이다** ──
+   포털이 이 라벨을 그대로 손님에게 보여 주므로, 기본값이 「붙인다」면 샌다. */
+{
+    const nb = B({ approvedAt: ap });
+    const plain = fp.fpBillingLabel(nb, BD(2026, 11, 20));
+    ok(!/공지/.test(plain.ko),  'B67-2 기본값에는 공지 꼬리가 없다 (한국어)');
+    ok(!/notice/i.test(plain.en), 'B67-2 기본값에는 공지 꼬리가 없다 (영어)');
+    const sent = B({ approvedAt: ap, billingNoticeAt: BD(2026, 11, 15) });
+    ok(!/공지/.test(fp.fpBillingLabel(sent, BD(2026, 11, 20)).ko),
+       'B67-2 보낸 뒤에도 기본값에는 꼬리가 없다');
+    ok(/공지 보냄/.test(fp.fpBillingLabel(sent, BD(2026, 11, 20), { internal: true }).ko),
+       'B67-2 internal 을 주면 꼬리가 있다');
+    /* 어드민 전용 낱말이 포털 쪽 글에 하나도 없어야 한다 */
+    ['free', 'free-notice', 'paid', 'paid-notice', 'due', 'none'].forEach(function (st) {
+        const sample = st === 'none' ? {}
+            : B({ approvedAt: ap, billingNoticeAt: BD(2026, 11, 15),
+                  paidUntil: (st.indexOf('paid') === 0 ? BD(2027, 6, 1) : null) });
+        const when = st === 'due' ? BD(2028, 1, 1)
+                   : st === 'paid-notice' ? BD(2027, 5, 20)
+                   : st === 'free-notice' ? BD(2026, 11, 20)
+                   : st === 'paid' ? BD(2026, 12, 2)
+                   : st === 'free' ? BD(2026, 10, 1) : BD(2026, 11, 30);
+        const L = fp.fpBillingLabel(sample, when);
+        ok(!/공지|notice/i.test(L.ko + ' ' + L.en),
+           'B67-2 ' + st + ' 의 기본 문구에 어드민 낱말이 없다');
+    });
+}
+
+/* ── 15. B67-1 — **같은 순간은 어느 시간대에서 봐도 같은 날이어야 한다** ──
+   브론즈 67차가 찾은 결함: 판정이 `getDate()` 로 되어 있어 어드민(서울)과
+   브랜드(유럽)가 같은 Timestamp 에서 **하루 다른 날짜**를 봤다. 그 순간을
+   그대로 못 박는다 — 2026-08-31T17:00:00Z = 서울 9/1 02:00 승인. */
+{
+    const inst = new Date('2026-08-31T17:00:00Z');
+    eq(txt(inst), '2026-09-01', 'B67-1 UTC 17시는 서울에서 다음 날이다');
+    eq(txt(fp.fpFreeUntil(inst)), '2026-12-01', 'B67-1 무료 종료일은 서울 기준 12-01');
+    const r = fp.fpBilling({ approvedAt: inst }, new Date('2026-11-25T02:00:00Z'));
+    eq(fp.fpDateText(r.until), '2026-12-01', 'B67-1 청구 기준일도 같다');
+    eq(r.days, 6, 'B67-1 남은 날도 같다');
+    /* {seconds} 꼴(Firestore 가 돌려주는 생 모양)도 같은 답 */
+    eq(txt(fp.fpDay({ seconds: Math.floor(inst.getTime() / 1000) })), '2026-09-01',
+       'B67-1 {seconds} 꼴도 같은 날');
+}
+
+/* ── 16. B67-5 — 만료 당일에 **두 줄이 서로 모순되지 않는다** ──
+   어드민 모달은 `fpLabel`(무료기간 줄)과 `fpBillingLabel`(청구 줄)을 **바로 붙여**
+   그린다. 같은 날 한 줄은 「끝났다」, 다른 줄은 「0일 남았다」면 읽는 사람이
+   무엇을 믿어야 할지 모른다. */
+{
+    const ap2 = new Date('2026-09-01T05:00:00Z');       /* 서울 14:00 승인 */
+    const onDay = new Date('2026-12-01T11:00:00Z');     /* 서울 20:00, 만료 당일 */
+    const st2 = fp.fpStatus(ap2, onDay);
+    const bl2 = fp.fpBilling({ approvedAt: ap2 }, onDay);
+    eq(st2.state, 'active', 'B67-5 만료 당일 오후도 무료 중');
+    eq(bl2.state, 'free-notice', 'B67-5 청구 쪽도 아직 끝나지 않았다고 본다');
+    ok(bl2.days >= 0, 'B67-5 두 줄이 모순되지 않는다 (days ' + bl2.days + ')');
+    const next = new Date('2026-12-02T11:00:00Z');
+    eq(fp.fpStatus(ap2, next).state, 'expired', 'B67-5 다음 날은 끝났다');
+    eq(fp.fpBilling({ approvedAt: ap2 }, next).state, 'due', 'B67-5 청구 쪽도 미납으로 간다');
+}
+
 console.log(fail === 0
     ? '통과: ' + pass + '건 전부'
     : '◀ ' + fail + '건 실패 / ' + (pass + fail) + '건');
+
+/* ── ★ 시간대 쓸기 ── 위 시험 전부가 **네 시간대에서 똑같은 답**을 내는지 본다.
+   B67-1 의 뿌리는 「돌리는 기계의 시간대가 답을 바꾼다」였고, 시험 87건은 모든
+   날짜를 현지 성분으로 만들어 그것을 **구조적으로 볼 수 없었다**(서울·로마·UTC
+   에서 똑같이 87건 통과했다). 그래서 시험이 스스로 시간대를 바꿔 돌린다. */
+if (fail === 0 && process.env.FP_TZ_SWEEP !== '1') {
+    const { execFileSync } = require('child_process');
+    const zones = ['Asia/Seoul', 'Europe/Rome', 'UTC', 'America/Los_Angeles', 'Pacific/Kiritimati'];
+    const seen = {};
+    for (const tz of zones) {
+        let out;
+        try {
+            out = execFileSync(process.execPath, [__filename],
+                { env: Object.assign({}, process.env, { TZ: tz, FP_TZ_SWEEP: '1' }),
+                  encoding: 'utf8' });
+        } catch (e) {
+            console.log('◀ 시간대 쓸기: TZ=' + tz + ' 에서 시험이 실패했다');
+            console.log((e.stdout || '').split('\n').filter(l => l.indexOf('◀') >= 0).slice(0, 4).join('\n'));
+            process.exit(1);
+        }
+        seen[tz] = out;
+    }
+    const base = seen[zones[0]];
+    for (const tz of zones.slice(1)) {
+        if (seen[tz] !== base) {
+            console.log('◀ 시간대 쓸기: TZ=' + tz + ' 의 결과가 ' + zones[0] + ' 과 다르다 —');
+            console.log('   같은 순간이 보는 사람의 시간대에 따라 다른 날로 읽힌다는 뜻이다(B67-1).');
+            process.exit(1);
+        }
+    }
+    console.log('시간대 쓸기: ' + zones.length + '개 시간대에서 같은 답 (B67-1 울타리)');
+}
+
 process.exit(fail === 0 ? 0 : 1);

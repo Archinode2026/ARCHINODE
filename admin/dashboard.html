@@ -486,7 +486,7 @@ tr:hover { background: var(--gray-50); }
 <script src="js/modal-dismiss.js?v=20261125a"></script>
 <!-- A-731: 기사 태그의 두 말 지도가 여기 있다 (브론즈 61차 ④ⓐ) -->
     <script src="../articles-lang.js?v=20261127"></script>
-    <script src="../free-period.js?v=20261130"></script>
+    <script src="../free-period.js?v=20261201"></script>
     <script src="js/admin-core.js?v=20261105b"></script>
 <script src="js/admin-nav.js?v=20261104g"></script>
 <script src="js/view-dashboard.js?v=20261105a"></script>
@@ -1072,7 +1072,8 @@ async function viewBrand(docId) {
              생겼어도 자동 차단은 넣지 않는다. 미납을 어떻게 할지는 따로 정할 일이다.
            ★ 계산은 `free-period.js` 한 곳에서만 한다 — 「언제까지 무료」와 「언제부터
              유료」가 이어진 하나의 선이라, 두 곳에서 세면 경계에서 답이 갈린다. */
-        const bl = fpBillingLabel(b, new Date());
+        /* B67-2: 어드민은 공지 발송 여부까지 봐야 한다 — 여기만 internal */
+        const bl = fpBillingLabel(b, new Date(), { internal: true });
         const blColor = (bl.state === 'due') ? '#991b1b'
                       : (bl.state === 'free-notice' || bl.state === 'paid-notice') ? '#b45309'
                       : (bl.state === 'paid') ? '#065f46' : '#5d564c';
@@ -1211,19 +1212,35 @@ function bl_subject(kind, b) {
     if (c) s += ' - ' + c;
     return s.length > BL_SUBJECT_MAX ? s.slice(0, BL_SUBJECT_MAX - 1) + '…' : s;
 }
+/* ★ B67-3(브론즈 67차, 2026-12-01): 전에는 `r` 을 받으면서 **`r.state` 를 한 번도
+   안 봤다.** `kind` 두 갈래만 보고 늘 「your **free period**」라고 적었는데, 이 메일은
+   `paid-notice`(갱신)·`paid` 만료에서도 같은 `kind` 로 나간다. 그리고 그때 `r.until`
+   은 **`paidUntil`** 이다. 즉 연 EUR 100 을 낸 브랜드가
+     「Your free period on ARCHINODE ends on 2027-06-01 (12 days from today).」
+   를 받았다 — **결제로 덮은 날짜를 무료 기간이라고 부르는** 메일이다. 같은 순간
+   어드민 화면은 `Renewal in 12 days` 라고 맞게 적었다. `fpBillingLabel` 은
+   `paid-notice`/`free-notice` 를 애써 가르는데 메일만 그 구분을 버렸다.
+   ☆ 이제 `r.state` 로 **갱신인지 첫 유료 전환인지**를 가른다. */
 function bl_body(kind, b, r, link) {
     var until = r.until ? fpDateText(r.until) : '';
+    var renew = (r.state === 'paid-notice' || r.state === 'paid');
     var price = b.plan ? FP_PRICE[b.plan] : (FP_PRICE.monthly + ' or ' + FP_PRICE.yearly);
     var lines = ['Dear ' + String(b.brandName || 'partner') + ' team,', ''];
     if (kind === 'notice') {
-        lines.push('Your free period on ARCHINODE ends on ' + until + ' (' + r.days + ' days from today).');
+        lines.push(renew
+            ? ('Your ARCHINODE listing is paid through ' + until + ' (' + r.days + ' days from today).')
+            : ('Your free period on ARCHINODE ends on ' + until + ' (' + r.days + ' days from today).'));
         lines.push('');
-        lines.push('After that date the listing fee is ' + price + '.');
+        lines.push(renew
+            ? ('To keep the listing running after that date, the fee is ' + price + '.')
+            : ('After that date the listing fee is ' + price + '.'));
         if (link) { lines.push(''); lines.push('You can pay here:'); lines.push(link); }
         lines.push('');
         lines.push('Your brand page stays online while we sort this out — nothing is switched off automatically.');
     } else {
-        lines.push('Your free period on ARCHINODE ended on ' + until + '.');
+        lines.push(renew
+            ? ('Your ARCHINODE listing was paid through ' + until + '.')
+            : ('Your free period on ARCHINODE ended on ' + until + '.'));
         lines.push('');
         lines.push('The listing fee is ' + price + '.');
         if (link) { lines.push(''); lines.push('You can pay here:'); lines.push(link); }
@@ -1255,18 +1272,41 @@ function bindBillingBar(b, docId) {
         }
         var upd = { plan: plan || null, paymentLink: link || null };
         if (dateStr) {
-            var d = new Date(dateStr + 'T00:00:00');
+            /* B67-1: **서울 자정**으로 못 박는다. `'T00:00:00'` 만 붙이면 브라우저
+               시간대의 자정이 되어, 어드민이 해외에서 열면 하루 밀린다. */
+            var d = new Date(dateStr + 'T00:00:00+09:00');
             if (isNaN(d.getTime())) { showToast(t('Check the date.', '날짜를 확인해 주세요.'), 'error'); return; }
             upd.paidUntil = firebase.firestore.Timestamp.fromDate(d);
         } else {
             upd.paidUntil = null;
+        }
+        /* ★ B67-4(브론즈 67차, 2026-12-01): **`billingNoticeAt` 을 아무도 지우지
+           않았다.** 전수로 세니 쓰는 자리 1곳·읽는 자리 3곳·**지우는 자리 0곳**이었다.
+           그래서 무료 기간 끝에 공지를 보내고 브랜드가 결제하면, 1년 뒤 갱신
+           시점에 세 자리가 한목소리로 「이미 보냈다」고 말한다 —
+             목록 배지에 `!` 가 안 붙고 · 단추가 「(보냄 2026-11-05)」이고 ·
+             상세가 「— 공지 보냄」이다.
+           어드민은 그 셋을 보고 갱신 공지를 건너뛴다. 약관 제5조 3항의
+           「최소 30일 전 사전 공지」가 **둘째 해부터 구조적으로 안 나간다.**
+           ☆ A-750 이 메일과 기록을 한 묶음으로 잘 묶었는데 **기록을 언제 지우는지**
+             는 정하지 않았다 — 「담은 것은 읽어야 한다」의 다음 물음이
+             「**언제 버려야 하나**」였다.
+           ☆☆ 결제 기간이 **옮겨갔을 때만** 지운다. 결제 링크만 고치는 저장에서
+             지우면 보낸 기록이 사라져 어드민이 또 보낸다. */
+        var oldDay = (typeof fpDay === 'function') ? fpDay(b.paidUntil) : null;
+        var newDay = (typeof fpDay === 'function') ? fpDay(upd.paidUntil) : null;
+        var cycleMoved = (oldDay ? oldDay.getTime() : 0) !== (newDay ? newDay.getTime() : 0);
+        if (cycleMoved) {
+            upd.billingNoticeAt = null;
+            upd.billingExpiredAt = null;
         }
         blSaving = true; saveBtn.disabled = true;
         db.collection('brands').doc(docId).update(upd).then(function () {
             blSaving = false; saveBtn.disabled = false;
             if (typeof logAdmin === 'function') {
                 logAdmin({ action: 'brand.billing', target: { col: 'brands', id: docId, label: b.brandName || '' },
-                           from: '', to: plan || '(none)', note: dateStr || '' });
+                           from: '', to: plan || '(none)',
+                           note: (dateStr || '') + (cycleMoved ? ' · 공지 기록 초기화' : '') });
             }
             showToast(t('Billing saved', '청구 정보를 저장했습니다'), 'success');
             closeModal(); loadBrands();
@@ -1326,9 +1366,16 @@ function brandBillingTag(b) {
     if (b.status !== 'approved' || typeof fpBilling !== 'function') return '';
     var r = fpBilling(b, new Date());
     if (r.state === 'due') {
+        /* ★ B67-6(브론즈 67차, 2026-12-01): 공지 쪽은 꼬리와 `!` 로 발송 여부를
+           말하는데 **미납 쪽은 말하지 않았다.** `billingExpiredAt` 은 모달의
+           단추 글자에만 보여서, 미납 브랜드가 여럿일 때 누구에게 결제 안내를
+           보냈는지 알려면 모달을 하나씩 열어야 했다 — B64-10 이 지적한 그 모양이
+           미납 쪽에만 남아 있었다. 같은 꼴(`!`)로 맞춘다. */
+        var sentExp = !!b.billingExpiredAt;
         return ' <span class="adm-badge" style="background:#8a2b2b;color:#fff;" title="'
-            + escapeAttr(t('Payment due since ', '미납 시작 ') + (r.until ? fpDateText(r.until) : ''))
-            + '">' + escapeHtml(t('due', '미납')) + '</span>';
+            + escapeAttr(t('Payment due since ', '미납 시작 ') + (r.until ? fpDateText(r.until) : '')
+                + (sentExp ? t(' · reminder sent', ' · 안내 보냄') : t(' · reminder NOT sent', ' · 안내 안 보냄')))
+            + '">' + escapeHtml(t('due', '미납')) + (sentExp ? '' : escapeHtml(' !')) + '</span>';
     }
     if (r.state === 'free-notice' || r.state === 'paid-notice') {
         return ' <span class="adm-badge" style="background:#b45309;color:#fff;" title="'

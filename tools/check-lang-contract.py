@@ -47,7 +47,11 @@ SKIP_DIRS = {'node_modules', '.git'}
 SKIP_PARTS = ('backup', 'docs/', '옛사본')
 
 REPAINT_SCREENS = ['brands/view.html', 'magazine/view.html', 'trend-report.html']
-STAMPED_ASSETS = ['lang.js', 'search.js', 'articles-lang.js', 'style.css']
+# ★ B67-1/B67-4(2026-12-01): `free-period.js` 가 이 명단에 **없었다.** 오늘 그 파일을
+#   고치면서 `?v=` 를 올려야 하는 것을 손도장 검사가 묻지 않았다 — 안 올리면
+#   브라우저가 옛 판을 쓰고, 그러면 시간대 고침(B67-1)이 **적용되지 않은 채**
+#   어드민 화면만 새 판이 된다. 돈이 걸린 계산이라 명단에 넣는다.
+STAMPED_ASSETS = ['lang.js', 'search.js', 'articles-lang.js', 'style.css', 'free-period.js']
 # [3] 두 언어를 늘 함께 보여 주는 의도된 자리
 BILINGUAL_CONTAINERS = ('nav-dropdown-menu',)
 # [2b] 가리개 안의 글이 어긋났을 때, **승리님 규칙에 걸리는 내용이면 실패**로 본다.

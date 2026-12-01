@@ -39,17 +39,46 @@ function fpToDate(v) {
     return null;
 }
 
+/* ★ B67-1(브론즈 67차, 2026-12-01): **기준 시간대를 서울로 못 박는다.**
+   전에는 `getDate()`·`getMonth()`·`getFullYear()` 를 썼다 — 즉 판정 기준이
+   **보는 사람의 브라우저 시간대**였다. `approvedAt` 은 Firestore Timestamp,
+   곧 고정된 UTC 순간인데, 어드민은 한국에서 보고 브랜드는 유럽에서 본다.
+   브론즈 실측: 같은 Timestamp(`2026-08-31T17:00:00Z`)가
+     서울  → 「2026-12-01까지 무료 (6일 남음)」
+     로마  → 「2026-11-30까지 무료 (5일 남음)」
+   날짜가 하루, 남은 날이 하루 달랐다. 한국 00:00~08:00 승인(하루의 1/3)은
+   유럽에서 **전날**이 되고, 그 전날이 월말이면 아래 월말 끌어내림이 **다르게
+   걸려** 차이가 더 벌어진다.
+   ☆ 이 파일이 있는 까닭(위 주석)은 「어드민과 포털이 각자 계산하면 다른 답을
+     낸다」였다. 한 파일에 두어도 **입력을 보는 사람의 시간대로 읽으면 같은 일이
+     난다** — 사본 어긋남을 고치고 시간대 어긋남이 남아 있었다.
+   ☆☆ 왜 서울인가: 약관·어드민·사업자 신고가 모두 한국 기준이다. 바꾸려면
+     아래 한 줄만 고치면 된다 — 그래서 승리님이 정하기 쉽게 상수로 뽑았다.
+   ☆☆☆ 서울은 서머타임이 없어 고정 오프셋으로 맞다. 서머타임이 있는 지역을
+     기준으로 삼으려면 고정 분값으로는 안 되고 `Intl.DateTimeFormat` 이 필요하다. */
+var FP_TZ_MIN = 9 * 60;   /* Asia/Seoul (UTC+09:00, 서머타임 없음) */
+
+/* 어떤 순간이든 **서울에서 그 날 0시**를 가리키는 「날 표식」으로 바꾼다.
+   표식은 UTC 자정이므로 읽을 때 `getUTC*` 를 쓴다. 시·분을 버리므로
+   「오늘이 만료일인가」가 접속 시각에 따라 갈리지 않는다. */
+function fpDay(v) {
+    var d = fpToDate(v);
+    if (!d) return null;
+    var t = new Date(d.getTime() + FP_TZ_MIN * 60000);
+    return new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate()));
+}
+
 /* 승인일 + FP_MONTHS 개월.
    ★ 월말 처리: 11월 30일 승인 → 2월 30일은 없다. setMonth 는 3월 2일로 넘겨
      버리는데, 그러면 브랜드가 이틀을 더 받는다(작지만 설명할 수 없는 차이다).
      넘어가면 그 달의 마지막 날로 끌어내린다. */
 function fpFreeUntil(approvedAt) {
-    var start = fpToDate(approvedAt);
+    var start = fpDay(approvedAt);      /* B67-1: 서울 날 표식 */
     if (!start) return null;
-    var day = start.getDate();
+    var day = start.getUTCDate();
     var end = new Date(start.getTime());
-    end.setMonth(end.getMonth() + FP_MONTHS);
-    if (end.getDate() !== day) end.setDate(0);
+    end.setUTCMonth(end.getUTCMonth() + FP_MONTHS);
+    if (end.getUTCDate() !== day) end.setUTCDate(0);
     return end;
 }
 
@@ -61,17 +90,25 @@ function fpFreeUntil(approvedAt) {
 function fpStatus(approvedAt, now) {
     var until = fpFreeUntil(approvedAt);
     if (!until) return { state: 'none', until: null, daysLeft: null };
-    var t = fpToDate(now) || new Date();
-    if (t.getTime() >= until.getTime()) return { state: 'expired', until: until, daysLeft: 0 };
-    var ms = until.getTime() - t.getTime();
-    return { state: 'active', until: until, daysLeft: Math.ceil(ms / 86400000) };
+    /* ★ B67-5: 전에는 **밀리초**로 비교했다. `fpDayDiff` 는 날짜만 보므로
+       만료 당일 오후에 두 줄이 서로 모순됐다 —
+       「무료 기간 종료 2026-12-01」 바로 밑에 「유료 전환까지 0일 (2026-12-01)」.
+       「2026-12-01까지 무료」라고 적어 놓고 그 날 00:00에 끝났다고 말한 것이다.
+       **그 날은 아직 무료**이고, 다음 날부터 끝난 것으로 센다. */
+    var t = fpDay(now) || fpDay(new Date());
+    if (t.getTime() > until.getTime()) return { state: 'expired', until: until, daysLeft: 0 };
+    return { state: 'active', until: until, daysLeft: fpDayDiff(until, t) };
 }
 
-/* YYYY-MM-DD (현지 시각 기준 — toISOString 은 UTC 라 한국에서 하루 밀린다) */
+/* YYYY-MM-DD — **서울 벽시계 기준**(B67-1).
+   날 표식(UTC 자정)과 생 Date(어드민의 `paidUntil` 등) 둘 다 올 수 있으므로
+   들어온 순간을 서울로 옮겨 읽는다. 표식에 9시간을 더하면 같은 날 09:00 UTC 가
+   되어 날짜가 그대로다. `toISOString` 은 UTC 라 한국에서 하루 밀린다. */
 function fpDateText(d) {
     if (!d) return '';
-    var m = d.getMonth() + 1, dd = d.getDate();
-    return d.getFullYear() + '-' + (m < 10 ? '0' : '') + m + '-' + (dd < 10 ? '0' : '') + dd;
+    var t = new Date(d.getTime() + FP_TZ_MIN * 60000);
+    var m = t.getUTCMonth() + 1, dd = t.getUTCDate();
+    return t.getUTCFullYear() + '-' + (m < 10 ? '0' : '') + m + '-' + (dd < 10 ? '0' : '') + dd;
 }
 
 /* 화면에 쓸 두 언어 문구. {en, ko, state} 를 돌려준다 —
@@ -152,11 +189,9 @@ var FP_PRICE_KO = { monthly: '월 EUR 10', yearly: '연 EUR 100' };
 /* 하루를 날 수로. 시각을 버리고 **날짜만** 센다 — 시·분이 섞이면
    「오늘이 만료일인가」가 접속 시각에 따라 갈린다. */
 function fpDayDiff(a, b) {
-    var x = fpToDate(a), y = fpToDate(b);
+    var x = fpDay(a), y = fpDay(b);     /* B67-1: 서울 날 표식 */
     if (!x || !y) return null;
-    var ax = Date.UTC(x.getFullYear(), x.getMonth(), x.getDate());
-    var by = Date.UTC(y.getFullYear(), y.getMonth(), y.getDate());
-    return Math.round((ax - by) / 86400000);
+    return Math.round((x.getTime() - y.getTime()) / 86400000);
 }
 
 /* 청구 상태. brand 문서 하나를 받아 **무료기간과 결제를 이어서** 판정한다.
@@ -174,7 +209,7 @@ function fpDayDiff(a, b) {
 function fpBilling(brand, now) {
     var b = brand || {};
     var t = fpToDate(now) || new Date();
-    var paidUntil = fpToDate(b.paidUntil);
+    var paidUntil = fpDay(b.paidUntil);   /* B67-1: 비교·표시 모두 서울 날 기준 */
 
     /* 결제가 무료기간보다 뒤까지 덮으면 결제 쪽이 기준이다 */
     var free = fpStatus(b.approvedAt, t);
@@ -197,8 +232,20 @@ function fpBilling(brand, now) {
     return { state: usePaid ? 'paid' : 'free', until: until, days: days, noticeSent: noticeSent };
 }
 
-/* 화면 문구 — {en, ko, state} (A-492 두 언어 규약) */
-function fpBillingLabel(brand, now) {
+/* 화면 문구 — {en, ko, state} (A-492 두 언어 규약)
+   ★ B67-2(브론즈 67차, 2026-12-01): 셋째 인자 `opts.internal` 이 **없으면
+     어드민 전용 꼬리를 붙이지 않는다.** 전에는 꼬리가 늘 붙었고 포털이 이 글을
+     **그대로** 손님에게 보여 줬다 — 브랜드가 자기 화면에서 「**공지 안 보냄**」을
+     읽었다. 뜻을 모르면 영문을 모를 글이고, 뜻을 안다면 더 나쁘다: 약관 제5조
+     3항이 약속한 사전 공지를 **아키노드가 안 했다고 아키노드 화면이 적는** 꼴이다.
+     반대로 보낸 뒤에는 「공지 보냄」이 떠서, 무슨 공지인지 모르는 브랜드가
+     못 받은 메일을 찾는다.
+   ☆ 왜 **옵트인**인가: 기본값을 「안 붙인다」로 두면 **새로 부르는 쪽이 저절로
+     안전하다.** 기본이 「붙인다」였기 때문에 포털이 그냥 쓰다가 샜다.
+     A-750 이 ⑤에서 「브랜드가 모르면 공지가 아니다」라며 포털에 **같은 라벨을
+     재사용**한 것이 뿌리다 — 재사용은 좋았고, 라벨이 두 청중을 구분하지 않은 것이
+     문제였다. */
+function fpBillingLabel(brand, now, opts) {
     var r = fpBilling(brand, now);
     var d = fpDateText(r.until);
     if (r.state === 'none')  return { state: r.state, en: 'Not billable yet',       ko: '청구 대상 아님' };
@@ -210,6 +257,7 @@ function fpBillingLabel(brand, now) {
     var head = (r.state === 'paid-notice')
         ? { en: 'Renewal in ' + r.days + ' days (' + d + ')', ko: '갱신까지 ' + r.days + '일 (' + d + ')' }
         : { en: 'Paid period starts in ' + r.days + ' days (' + d + ')', ko: '유료 전환까지 ' + r.days + '일 (' + d + ')' };
+    if (!(opts && opts.internal)) return { state: r.state, en: head.en, ko: head.ko };
     var tail = r.noticeSent
         ? { en: ' — notice sent', ko: ' — 공지 보냄' }
         : { en: ' — notice NOT sent', ko: ' — 공지 안 보냄' };
@@ -221,7 +269,8 @@ if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
         FP_MONTHS: FP_MONTHS, FP_NOTICE_DAYS: FP_NOTICE_DAYS,
         FP_PRICE: FP_PRICE, FP_PRICE_KO: FP_PRICE_KO,
-        fpToDate: fpToDate, fpFreeUntil: fpFreeUntil, fpStatus: fpStatus,
+        FP_TZ_MIN: FP_TZ_MIN,
+        fpToDate: fpToDate, fpDay: fpDay, fpFreeUntil: fpFreeUntil, fpStatus: fpStatus,
         fpDateText: fpDateText, fpLabel: fpLabel, fpLabelFor: fpLabelFor,
         fpDayDiff: fpDayDiff, fpBilling: fpBilling, fpBillingLabel: fpBillingLabel
     };
