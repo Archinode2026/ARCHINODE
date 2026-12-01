@@ -496,6 +496,10 @@ function unescHasEntity(v) {
 }
 
 var unescPlan = null;   // 미리보기 결과를 들고 있는다 — 실행은 이것만 쓴다
+/* B67-8: 이 화면에서 한 번이라도 돌렸나 — 돌린 뒤에는 단추를 다시 열지 않는다 */
+var unescRan = false;
+/* B67-11: 실패·건너뜀을 화면에 남긴다(콘솔은 탭을 닫으면 사라진다) */
+var unescLastTrouble = [];
 
 async function unescScan() {
     var out = { rows: [], docs: 0, fields: 0, err: [] };
@@ -572,13 +576,61 @@ function unescRenderPlan(plan) {
             h += '<tr><td class="adm-nowrap">' + escapeHtml(r.col) + '</td>'
                + '<td>' + escapeHtml(r.label) + '</td>'
                + '<td class="adm-nowrap">' + escapeHtml(ks[j]) + '</td>'
-               + '<td><code>' + escapeHtml(String(c.from).slice(0, 120)) + '</code></td>'
-               + '<td><code>' + escapeHtml(String(c.to).slice(0, 120)) + '</code></td></tr>';
+               + '<td>' + unescCell(c.from) + '</td>'
+               + '<td>' + unescCell(c.to) + '</td></tr>';
         }
     }
     host.innerHTML += h + '</tbody></table></div>';
     var rb = document.getElementById('unescRunBtn');
-    if (rb) rb.disabled = false;
+    /* ★ B67-8(브론즈 67차, 2026-12-01): 전에는 **늘** 단추를 다시 열었다. 실행 끝에
+       재스캔을 부르므로(`unescRun` 마지막 줄), 남은 줄이 있으면 화면이 **또 누르라고
+       권했다.** 그런데 남는 것이 정상인 경우가 있다: 브랜드가 폼에 `&amp;amp; Co.` 라는
+       **글자를 그대로 적었던** 줄이다(HTML 에서 복사하면 흔하다). 옛 폼이 그것을
+       `&amp;amp;amp; Co.` 로 담았고, 한 번 돌리면 `&amp;amp; Co.` — **그게 브랜드가 적은
+       정답**이다. 그런데 `unescHasEntity` 는 여전히 참이라 계획에 다시 오른다.
+       한 번 더 누르면 `&amp; Co.` 로 **브랜드의 글자가 한 겹 벗겨진다**(되돌릴 수 없다).
+       ☆ 「한 번만」을 지키는 장치가 **확인창의 문장 하나**뿐이었다. 화면이 반대로
+         말하고 있었다 — 안내문과 흐름이 어긋나면 사람은 흐름을 따른다. */
+    if (rb) rb.disabled = !!unescRan;
+    if (unescLastTrouble.length) {
+        var tl = '<p class="adm-log-sub" style="color:#8a2b2b;"><strong>'
+               + escapeHtml(t('Last run — failed or skipped ' + unescLastTrouble.length,
+                              '지난 실행에서 실패·건너뜀 ' + unescLastTrouble.length + '건'))
+               + '</strong></p><ul class="adm-log-sub" style="margin:4px 0 10px 16px;">';
+        for (var q = 0; q < unescLastTrouble.length && q < 40; q++) {
+            tl += '<li><code>' + escapeHtml(unescLastTrouble[q]) + '</code></li>';
+        }
+        if (unescLastTrouble.length > 40) {
+            tl += '<li>' + escapeHtml(t('… and ' + (unescLastTrouble.length - 40) + ' more (console)',
+                                        '… 그리고 ' + (unescLastTrouble.length - 40) + '건 더 (콘솔)')) + '</li>';
+        }
+        host.innerHTML += tl + '</ul>';
+    }
+    if (unescRan && plan.docs) {
+        host.innerHTML += '<p class="adm-log-sub" style="color:#8a2b2b;">'
+            + escapeHtml(t('Already run once in this session. Rows still listed above are probably '
+                           + 'correct as they are — a brand may have typed the entity text itself. '
+                           + 'Running again would strip a layer the brand actually wrote. '
+                           + 'Fix any remaining row by hand.',
+                           '이 화면에서 이미 한 번 돌렸습니다. 위에 남은 줄은 **그대로가 맞을 수 '
+                           + '있습니다** — 브랜드가 엔티티 글자를 직접 적었을 수 있습니다. 또 '
+                           + '돌리면 브랜드가 적은 글이 한 겹 벗겨집니다. 남은 줄은 손으로 고쳐 주세요.'))
+            + '</p>';
+    }
+}
+
+/* ★ B67-9(브론즈 67차): 전에는 `.slice(0, 120)` 이었다. `description` 은 상한
+   5000자, `brandStory` 는 20000자다. 「실행 전에 미리보기 줄을 확인해 주십시오」라고
+   적어 두었는데 **121자 뒤는 화면에 없었다** — 긴 소개글에 든 `&amp;amp;amp;` 를
+   어드민이 볼 방법이 없었다. 이 도구의 설계 근거(「승리님이 보고 멈출 수 있어야
+   한다」)가 긴 칸에서는 성립하지 않았다. 길면 **접이문으로 전체**를 담는다. */
+function unescCell(v) {
+    var full = String(v == null ? '' : v);
+    if (full.length <= 160) return '<code>' + escapeHtml(full) + '</code>';
+    return '<details><summary><code>' + escapeHtml(full.slice(0, 160)) + '…</code> '
+         + escapeHtml(t('(' + full.length + ' chars — open)', '(전체 ' + full.length + '자 — 펼치기)'))
+         + '</summary><code style="white-space:pre-wrap;word-break:break-all;">'
+         + escapeHtml(full) + '</code></details>';
 }
 
 async function unescPreview() {
@@ -613,29 +665,62 @@ async function unescRun() {
     if (!ok) return;
     var btn = document.getElementById('unescRunBtn');
     if (btn) btn.disabled = true;
-    var done = 0, failed = [];
+    var done = 0, failed = [], stale = [];
     for (var i = 0; i < unescPlan.rows.length; i++) {
         var r = unescPlan.rows[i], upd = {}, ks = Object.keys(r.changes);
-        for (var j = 0; j < ks.length; j++) upd[ks[j]] = r.changes[ks[j]].to;
         try {
+            /* ★ B67-10(브론즈 67차): 전에는 미리보기 때 뜬 `to` 를 **그대로** 썼다.
+               `.update()` 는 버전 가드가 없으므로, 어드민이 표를 읽는 사이 브랜드가
+               포털에서 `description` 을 고치면 **그 새 글을 옛 글의 되돌린 판으로
+               덮어썼다.** 브랜드는 자기 수정이 사라진 것을 보고, 어디에도 기록이 없다.
+               그래서 쓰기 직전에 **다시 읽어** 값이 그대로인지 본다. 바뀌었으면
+               건너뛰고 사람에게 알린다 — 덮어쓰기보다 안 하는 쪽이 낫다. */
+            var ref = r.parent
+                ? db.collection('brands').doc(r.parent).collection('internal').doc('contact')
+                : db.collection(r.col).doc(r.id);
+            var fresh = await ref.get();
+            if (!fresh.exists) { stale.push(r.col + '/' + r.id + ' — 문서가 사라졌다'); continue; }
+            var cur = fresh.data() || {};
+            var moved = [];
+            for (var j = 0; j < ks.length; j++) {
+                if (String(cur[ks[j]] == null ? '' : cur[ks[j]]) !== String(r.changes[ks[j]].from)) {
+                    moved.push(ks[j]);
+                } else {
+                    upd[ks[j]] = r.changes[ks[j]].to;
+                }
+            }
+            if (moved.length) {
+                stale.push(r.col + '/' + r.id + ' — 그 사이 바뀐 칸: ' + moved.join(', '));
+            }
+            if (!Object.keys(upd).length) continue;
             if (r.parent) {
-                await db.collection('brands').doc(r.parent).collection('internal').doc('contact').set(upd, { merge: true });
+                await ref.set(upd, { merge: true });
             } else {
-                await db.collection(r.col).doc(r.id).update(upd);
+                await ref.update(upd);
             }
             done++;
         } catch (e) {
             failed.push(r.col + '/' + r.id + ': ' + ((e && e.message) || e));
         }
     }
+    unescRan = true;   /* B67-8: 이 화면에서 한 번 돌렸다 */
     if (typeof logAdmin === 'function') {
+        /* ★ B67-11(브론즈 67차): 전에는 `note` 가 「실패 3」뿐이었고 **어느 문서가**
+           실패했는지는 `console.error` 에만 있었다 — 탭을 닫으면 사라진다.
+           A-725 가 배운 「사람에게 시키는 검사도 파일을 직접 읽는 것과 같은 기준이어야
+           한다」와 같은 자리다. 기록에 **이름을 남긴다**(칸 길이 상한이 있으니 자른다). */
+        var noteBits = [];
+        if (failed.length) noteBits.push('실패 ' + failed.length + ': ' + failed.slice(0, 5).join(' / '));
+        if (stale.length)  noteBits.push('건너뜀 ' + stale.length + ': ' + stale.slice(0, 5).join(' / '));
         logAdmin({ action: 'data.unescape', target: { col: 'multiple', id: '-', label: 'A-754' },
-                   from: '', to: String(done), note: failed.length ? ('실패 ' + failed.length) : '' });
+                   from: '', to: String(done), note: noteBits.join(' · ').slice(0, 480) });
     }
-    if (failed.length) {
-        console.error('[unesc] 실패 목록', failed);
-        showToast(t('Rewrote ' + done + ', failed ' + failed.length + ' — see the console',
-                    done + '건 고쳤고 ' + failed.length + '건 실패 — 콘솔을 보십시오'), 'error');
+    /* B67-11: 실패·건너뜀을 **화면에** 남긴다 — 콘솔은 탭을 닫으면 사라진다 */
+    unescLastTrouble = failed.concat(stale);
+    if (failed.length || stale.length) {
+        console.error('[unesc] 실패/건너뜀', failed, stale);
+        showToast(t('Rewrote ' + done + ' · failed ' + failed.length + ' · skipped ' + stale.length,
+                    done + '건 고침 · ' + failed.length + '건 실패 · ' + stale.length + '건 건너뜀'), 'error');
     } else {
         showToast(t('Rewrote ' + done + ' documents', done + '개 문서를 고쳤습니다'), 'success');
     }
