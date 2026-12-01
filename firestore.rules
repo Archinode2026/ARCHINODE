@@ -420,6 +420,47 @@ service cloud.firestore {
     }
 
     match /products/{productId} {
+      /* ★★ A-765(2026-12-01, 승리님 결정: 「길이 상한만 먼저 넣는다」) — **상한이 없었다.**
+
+         `create`·`update` 어디에도 길이 상한이 없어, 승인된 브랜드가 자기 제품
+         문서를 **1MiB 까지** 불릴 수 있었다. 승인된 제품 문서는 **문서 전체가 공개
+         읽기**이므로(위 `allow read`) 부푼 문서는 손님의 목록 질의까지 무겁게 한다.
+         A-485 가 「상한이 없으면 한 문서를 1MiB 까지 불릴 수 있다」고 적고 공개 폼을
+         막았고, A-569·A-696·A-706·A-742·A-751·A-762 가 같은 꼴을 차례로 막았다 —
+         `products` 는 **일곱 번째**다.
+
+         ☆ **열쇠 울타리(`hasOnly`)는 일부러 넣지 않았다.** 포털이 보내는 칸이 많고
+           (`form` 12칸 + 조립 10칸) 잘못 조이면 **승인된 브랜드가 자기 제품을 못
+           올리게 잠긴다.** 에뮬레이터가 이 기계에서 안 돌아(A-751) 써 보고 말할 수
+           없으므로, 승리님 결정에 따라 **길이만** 먼저 막는다. 열쇠는 `EXEMPT` 명부에
+           까닭과 함께 남아 있다(`tools/check-self-write-fence.py`).
+         ☆☆ 칸 12개는 `brand-portal/dashboard.html:1784` 의 `form` 객체에서 **기계로
+           뽑았다** — 손으로 세면 하나 빠진다(A-742 의 교훈).
+         ☆☆☆ `get(키, '')` 로 보는 이유: 수정은 바뀐 칸만 보낼 수 있고, 없는 칸을
+           상한으로 막으면 멀쩡한 쓰기가 거부된다(A-485 가 적은 그 이유). */
+      function pCap(k, max) {
+        return request.resource.data.get(k, '').size() <= max;
+      }
+      function productFieldsWithinLimits() {
+        return pCap('name', 200)
+            && pCap('collection', 200)
+            && pCap('description', 5000)
+            && pCap('category', 100)
+            && pCap('subcategory', 100)
+            && pCap('materials', 500)
+            && pCap('dimensions', 300)
+            && pCap('designer', 200)
+            && pCap('priceRange', 100)
+            && pCap('moq', 100)
+            && pCap('leadTime', 200)
+            && pCap('supplyType', 100)
+            && pCap('slug', 200)
+            && pCap('brandName', 200)
+            && pCap('brandSlug', 200)
+            && pCap('imageUrl', 1500)
+            && request.resource.data.get('images', []).size() <= 12;
+      }
+
       // 읽기: approved는 누구나, 소유 브랜드/어드민은 모든 상태
       /* A-486(2026-11-12): `resource.data.status` 를 그대로 읽으면 그 필드가 **없는**
          문서 하나 때문에 규칙 평가가 오류가 되고, 목록 질의는 **전체가** 거부된다
@@ -433,7 +474,8 @@ service cloud.firestore {
       allow create: if isApprovedBrand(request.resource.data.brandId)
                     && isNewStatusPending()
                     && request.resource.data.name is string
-                    && request.resource.data.category is string;
+                    && request.resource.data.category is string
+                    && productFieldsWithinLimits();   /* A-765 */
 
       // 수정: 소유 브랜드 또는 어드민. status·brandId·createdAt 보호
       // 2026-11-02: isApprovedBrand() 추가 — 정지(suspended)된 브랜드는 공개 노출 차단과 동일하게
@@ -449,7 +491,8 @@ service cloud.firestore {
       allow update: if isAdmin()
                     || (isApprovedBrand(resource.data.brandId)
                         && request.resource.data.status == 'pending'
-                        && notChangingAny(['brandId', 'createdAt', 'approvedAt']))
+                        && notChangingAny(['brandId', 'createdAt', 'approvedAt'])
+                        && productFieldsWithinLimits())        /* A-765 */
                     || isLikeToggle(productId, 'likedProducts');   // 2026-11-03 A-144
 
       // 삭제: 어드민만

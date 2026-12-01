@@ -51,6 +51,16 @@ def rule_caps(rules):
         blk = ''
     for m in re.finditer(r"get\('([A-Za-z0-9_]+)', ''\)\.size\(\) <= (\d+)", blk):
         caps['contact.' + m.group(1)] = int(m.group(2))
+    # ★ A-765: `products` 쪽 — 포털 제품 폼. `pCap('name', 200)` 꼴이다.
+    #   전에는 `prodName`·`prodDesc` 같은 칸이 「규칙에 상한이 없는 칸」으로 조용히
+    #   빠졌다 — 그때는 **정말 없었다**(A-765 가 넣었다). 이제 맞춰 본다.
+    try:
+        pb = rules[rules.index('function productFieldsWithinLimits'):]
+        pb = pb[:pb.index('\n      }')]
+    except ValueError:
+        pb = ''
+    for m in re.finditer(r"pCap\('([A-Za-z0-9_]+)',\s*(\d+)\)", pb):
+        caps['product.' + m.group(1)] = int(m.group(2))
     # `leads` 쪽 — 포털 인박스가 `brandNote` 를 쓴다
     try:
         lb = rules[rules.index('function leadFieldsWithinLimits'):]
@@ -78,9 +88,21 @@ ID_TO_FIELD = {
 }
 
 
+# A-765: 제품 폼의 id → 규칙 칸. `brand-portal/dashboard.html` 의 `form` 객체와 같다.
+PROD_ID_TO_FIELD = {
+    'prodName': 'name', 'prodCollection': 'collection', 'prodDesc': 'description',
+    'prodCategory': 'category', 'prodSubcategory': 'subcategory',
+    'prodMaterials': 'materials', 'prodDimensions': 'dimensions',
+    'prodDesigner': 'designer', 'prodPrice': 'priceRange',
+    'prodMoq': 'moq', 'prodLeadTime': 'leadTime', 'prodSupplyType': 'supplyType',
+}
+
+
 def cap_for(input_id, caps):
     if input_id in ID_TO_FIELD:
         return caps.get(ID_TO_FIELD[input_id])
+    if input_id in PROD_ID_TO_FIELD:
+        return caps.get('product.' + PROD_ID_TO_FIELD[input_id])
     n = input_id[4:] if input_id.startswith('edit') else input_id
     if n.startswith('Dealer'):
         k = n[6].lower() + n[7:]
