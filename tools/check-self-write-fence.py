@@ -50,10 +50,6 @@ EXEMPT = {
         '잘못 조이면 제품 등록 전체가 깨진다 — 에뮬레이터 없이 밤에 혼자 하지 않는다 '
         '(A-734·A-743 과 같은 판단). ☆ 다만 이 문서는 **공개 읽기가 아니다** — '
         '울타리가 없어도 새는 것은 없고, 부풀리는 것만 가능하다'),
-    'trend-submissions/{submissionId}': (
-        'A-762 가 발견했다. 브랜드가 제출하는 **원고**라 본문이 길고(제목·본문·사진 여러 장) '
-        '상한을 잘못 잡으면 제출이 막힌다. 고칠 때 `submit-trend.html` 의 payload 를 '
-        '기계로 뽑아 길이 상한을 **먼저** 넣는다'),
     'users/{userId}': (
         'A-156 계열. 회원이 자기 문서에 쓰는 자리이고 칸이 적다 — 다음 회차에 센다'),
 }
@@ -112,6 +108,39 @@ def expand(text, helpers, seen=None):
     return text + ' ' + ' '.join(extra)
 
 
+def top_split(text, op):
+    """괄호 깊이 0 에서만 `op`(`||` 또는 `&&`)로 쪼갠다"""
+    out, depth, start, i = [], 0, 0, 0
+    while i < len(text):
+        c = text[i]
+        if c in '([':
+            depth += 1
+        elif c in ')]':
+            depth -= 1
+        elif depth == 0 and text[i:i + 2] == op:
+            out.append(text[start:i])
+            i += 2
+            start = i
+            continue
+        i += 1
+    out.append(text[start:])
+    return [x.strip() for x in out if x.strip()]
+
+
+def admin_only(disjunct):
+    """이 가지가 **어드민만** 통과시키나 — `isAdmin()` 이 최상위 AND 항에 있나
+
+    ★ B68-3(브론즈 68차): 전에는 `isAdmin()` 을 글자로 지운 뒤 `request.resource` 가
+      보이면 「어드민 아닌 사람도 쓴다」로 봤다. 그러면 `isAdmin() && 조건들` (AND)을
+      **OR 로 읽는다** — `trend-submissions` 가 그 꼴이고(A-489 가 일부러 닫은 자리)
+      그래서 **없는 위험을 명부에 올렸다.** AND/OR 를 괄호 깊이로 갈라야 한다.
+    """
+    for term in top_split(disjunct, '&&'):
+        if re.fullmatch(r'\(*\s*isAdmin\(\)\s*\)*', term.strip()):
+            return True
+    return False
+
+
 def main():
     raw = io.open(os.path.join(ROOT, 'firestore.rules'), encoding='utf-8').read()
     rules = re.sub(r'/\*[\s\S]*?\*/', ' ', raw)
@@ -119,37 +148,57 @@ def main():
     helpers = helper_bodies(rules)
 
     bad, fenced, exempt_hit, skipped = [], 0, 0, 0
+    used_exempt = set()         # B68-2: **실제로 쓰인** 면제만 센다
     for path, body in blocks(rules):
         # 자식 match 의 글은 그 자식 차례에 본다
         own = re.sub(r'match\s+/[^\s{]+\s*\{[\s\S]*?\n\s*\}', ' ', body)
         grants = re.findall(r'allow\s+([a-z,\s]*?):\s*if([^;]*);', own, re.S)
-        writes = [(verbs, cond) for verbs, cond in grants
+        writes = [(verbs.strip(), cond) for verbs, cond in grants
                   if re.search(r'\b(create|update|write)\b', verbs)]
         if not writes:
             continue
-        # 어드민에게만 주는 자리는 울타리가 필요 없다
-        nonadmin = []
-        for verbs, cond in writes:
-            c = re.sub(r'isAdmin\(\)', ' ', cond)
-            if re.search(r'request\.auth|isSignedIn|isApprovedBrand|isOwner|request\.resource', c):
-                nonadmin.append((verbs.strip(), cond))
-        if not nonadmin:
-            skipped += 1
-            continue
 
         key = path.lstrip('/')
-        full = expand(own, helpers)          # 도우미까지 펼쳐 본다
-        has = ('keys().hasOnly(' in full) or ('.hasOnly([' in full)
-        if has:
-            fenced += 1
+        # ★ 뿌리 블록은 **허깨비**다 — `match /databases/{database}/documents` 는
+        #   컬렉션이 아니고, 자식 `match` 를 지우는 정규식이 완벽하지 않아 자식의
+        #   grant 가 새어 들어온다. `check-key-limits.py` 가 A-734 에서 이미 같은
+        #   자리를 제외했다 — 같은 판단을 여기서도 한다.
+        if key.startswith('databases/'):
+            continue
+        # ★★ B68-2(브론즈 68차): 전에는 **블록 전체**에 `hasOnly` 가 있으면 통과였다.
+        #   그래서 `isLikeToggle()`(그 안에 `affectedKeys().hasOnly(['likeCount'])` 가
+        #   있다)을 부르는 블록은 **다른 grant 가 맨몸이어도** 통과했다 —
+        #   `products/{productId}` 가 정확히 그 꼴이고, 이 검사가 **찾으려고 만든
+        #   자리를 「통과」로 보고했다.** 좋아요 토글만 허용하는 아무 새 컬렉션도
+        #   자동 통과했을 것이다.
+        #   ☆ 울타리는 **grant 마다** 필요하다. grant 안에서도 `||` 로 갈린 **가지마다**
+        #     봐야 한다 — 한 가지가 조여 있어도 옆 가지가 맨몸이면 그 문은 열려 있다.
+        open_grants = []
+        for verbs, cond in writes:
+            for dj in top_split(cond, '||'):
+                if admin_only(dj):
+                    continue
+                if not re.search(r'request\.auth|isSignedIn|isApprovedBrand|isOwner|'
+                                 r'request\.resource|resource\.data', expand(dj, helpers)):
+                    continue                  # 누구를 통과시키는지 모르겠다 — 건드리지 않는다
+                full = expand(dj, helpers)
+                if ('keys().hasOnly(' in full) or ('.hasOnly([' in full):
+                    fenced += 1
+                else:
+                    open_grants.append((verbs, dj))
+        if not open_grants:
+            if not any(not admin_only(dj) for _v, c in writes for dj in top_split(c, '||')):
+                skipped += 1
             continue
         if key in EXEMPT:
             exempt_hit += 1
+            used_exempt.add(key)
             continue
-        verbs = ', '.join(v for v, _ in nonadmin)
-        bad.append('%s — 로그인한 사람에게 `%s` 를 주는데 `keys().hasOnly(` 가 없다. '
-                   '아무 키나 써서 문서를 1MiB 까지 불릴 수 있다(A-485). '
-                   '막거나, `EXEMPT` 에 **까닭과 함께** 적어라' % (key, verbs))
+        verbs = ', '.join(sorted(set(v for v, _ in open_grants)))
+        bad.append('%s — 로그인한 사람에게 `%s` 를 주는 **가지에** `keys().hasOnly(` 가 '
+                   '없다(가지 %d개). 아무 키나 써서 문서를 1MiB 까지 불릴 수 있다(A-485). '
+                   '막거나, `EXEMPT` 에 **까닭과 함께** 적어라'
+                   % (key, verbs, len(open_grants)))
 
     total = fenced + exempt_hit + len(bad)
     if total < 8:
@@ -158,8 +207,16 @@ def main():
 
     print('자기-쓰기 울타리 — 울타리 있는 곳 %d · 까닭과 함께 면제 %d · 어드민 전용 %d'
           % (fenced, exempt_hit, skipped))
-    if exempt_hit:
-        print('   면제 명부: %s' % ', '.join(sorted(k for k in EXEMPT)))
+    # ★ B68-2 둘째: 전에는 `EXEMPT` **전체**를 찍어서, 수는 4 인데 명부는 6 을
+    #   보여 줬다 — 안 쓰인 둘이 바로 `products`·`brands` 였고, 그 둘이 **결함에서도
+    #   명부에서도** 빠져 어느 줄에도 안 나왔다. A-734 의 「명부는 센다」가 성립하지
+    #   않았다. 쓰인 것만 찍고, 안 쓰인 것은 **낡은 면제**로 따로 알린다.
+    if used_exempt:
+        print('   쓰인 면제 %d개: %s' % (len(used_exempt), ', '.join(sorted(used_exempt))))
+    stale = sorted(set(EXEMPT) - used_exempt)
+    if stale:
+        print('   ☆ 안 쓰인 면제 %d개 — 막혔거나 사라진 자리다. 지워도 되는지 보라: %s'
+              % (len(stale), ', '.join(stale)))
     if bad:
         print('\n어긋난 것 %d건:' % len(bad))
         for b in bad:

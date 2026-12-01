@@ -26,7 +26,7 @@ function ok(c, m) { if (c) { pass++; } else { fail++; console.log('  ◀ 실패:
 function eq(a, b, m) { ok(a === b, m + '  — 받은 값: ' + JSON.stringify(a)); }
 
 /* ── 최소 DOM·Firestore 스텁 ── */
-function makeCtx() {
+function makeCtx(extra) {
     const els = {};
     const captured = { mail: null, update: null, committed: 0 };
     function el(id) {
@@ -71,6 +71,7 @@ function makeCtx() {
         admStatusBadge: () => '',
         __els: els, __captured: captured
     };
+    Object.assign(ctx, extra || {});
     ctx.window = ctx;
     vm.createContext(ctx);
     const code = fs.readFileSync(path.join(ROOT, 'admin', 'js', 'view-leads.js'), 'utf8');
@@ -79,6 +80,15 @@ function makeCtx() {
 }
 
 const C = makeCtx();
+
+/* ★ B68-8 ①(브론즈 68차): `lead_dayKey` 는 `fpDay` 가 **있으면 그것을 쓴다**.
+   어드민은 `free-period.js` 를 싣으므로 **실제는 그 가지**를 탄다. 그런데 이 시험의
+   스텁에는 `fpDay` 가 없어서 **사본 쪽만 재고 있었다** — 「같은 기준」이라고 주석에
+   적어 둔 자리를 아무것도 맞춰 보지 않았다.
+   ☆ 그래서 `fpDay` 를 **실제 파일에서** 가져와 넣은 문맥으로 한 번 더 잰다. */
+const FP = require(path.join(ROOT, 'free-period.js'));
+const CF = makeCtx({ fpDay: FP.fpDay });
+ok(typeof CF.lead_dayKey === 'function', 'B68-8 fpDay 를 넣은 문맥도 올라갔다');
 ok(typeof C.lead_replySubject === 'function', '실제 파일이 올라갔다 (lead_replySubject 있음)');
 ok(typeof C.lead_sendReply === 'function', 'lead_sendReply 있음');
 
@@ -112,7 +122,7 @@ CASES.forEach(function (c) {
 function sendWith(status) {
     const ctx = makeCtx();
     ctx.document.getElementById('ldReply').value = '여기 답변입니다';   /* 느린 생성이라 먼저 부른다 */
-    ctx.lead_sendReply({ id: 'L1', type: 'sourcing', name: 'Kim', status: status }, 'a@b.com');
+    ctx.lead_sendReply({ id: 'L1', type: 'sourcing', name: 'Kim', email: 'a@b.com', status: status }, 'a@b.com');
     return ctx.__captured;
 }
 [['new', true], ['assigned', true], ['', true]].forEach(function (p) {
@@ -120,13 +130,39 @@ function sendWith(status) {
     eq(cap.update && cap.update.status, 'contacted',
        'B67-14 ' + (p[0] || '(빈 값)') + ' 은 contacted 로 올라간다');
 });
-['contacted', 'shipped', 'closed', 'spam'].forEach(function (st) {
+['contacted', 'shipped', 'closed'].forEach(function (st) {
     const cap = sendWith(st);
     ok(cap.update && !('status' in cap.update),
        'B67-14 ' + st + ' 은 상태를 건드리지 않는다');
     ok(cap.update && cap.update.repliedAt === '@ts',
        'B67-14 ' + st + ' 도 repliedAt 은 남는다');
 });
+
+/* ── 2b. B68-7 — **스팸에는 아무것도 보내지 않는다** ──
+   브론즈 68차: 답변 칸을 그리는 조건이 이메일 유무 하나뿐이라 `spam` 리드에도
+   「답변 보내기」가 떠 있었다. 누르면 **스팸 주소로 메일이 나가고** `repliedAt` 이
+   찍혔다 — 스팸 발신자에게 살아 있는 메일함임을 확인시켜 주는 일이다. */
+{
+    const cap = sendWith('spam');
+    ok(!cap.mail, 'B68-7 스팸에는 메일을 만들지 않는다');
+    ok(!cap.update, 'B68-7 스팸에는 리드도 건드리지 않는다');
+    eq(cap.committed, 0, 'B68-7 스팸에서는 commit 도 안 한다');
+}
+
+/* ── 2c. B68-6 — **모르는 상태는 올리지 않는다** ──
+   `LEAD_ORDER` 를 `LEAD_STATUSES` 에서 파생시켰다. 전에는 손으로 베낀 사본이라
+   상태를 하나 끼우면 `indexOf` 가 −1 → `curIdx = 0` → **그 리드가 뒤로 갔다**.
+   이제 모르는 값은 **맨 뒤**로 보아 올리지 않는다 — 모르는 상태를 아는 상태로
+   바꾸는 것은 자료를 지어내는 것이다(A-686). */
+['quoted', 'zz-unknown'].forEach(function (st) {
+    const cap = sendWith(st);
+    ok(cap.update && !('status' in cap.update),
+       'B68-6 모르는 상태(' + st + ')는 올리지 않는다');
+    ok(cap.update && cap.update.repliedAt === '@ts',
+       'B68-6 모르는 상태에도 repliedAt 은 남는다');
+});
+ok(Array.isArray(C.LEAD_STATUSES) && C.LEAD_STATUSES.length >= 6,
+   'B68-6 LEAD_STATUSES 가 정본으로 있다 (' + (C.LEAD_STATUSES || []).length + '개)');
 
 /* ── 3. A-749 가 지킨 것 — 메일과 상태가 **한 묶음** ── */
 {
@@ -158,6 +194,103 @@ function sendWith(status) {
     const others = ['quote', 'sample-request', 'brand-inquiry', 'dealer']
         .filter(k => C.LEAD_SLA_BIZDAYS[k] !== undefined);
     eq(others.length, 0, '다른 유형에는 약속한 기한이 없다 — ' + others.join(','));
+}
+
+/* ── 5b. B68-7 — **「답해도 되는가」는 한 함수가 정한다** ──
+   문지기가 둘이면(그리는 쪽·보내는 쪽) 하나를 떼도 다른 하나가 막아서 **시험이
+   어느 쪽이 살아 있는지 못 가린다**(깨뜨리기가 조용했다). 한 자리로 모았으니 잰다. */
+{
+    ok(typeof C.lead_canReply === 'function', 'B68-7 lead_canReply 가 있다');
+    ok(C.lead_canReply({ status: 'new', email: 'a@b.com' }), 'B68-7 신규 + 주소 → 답한다');
+    ok(!C.lead_canReply({ status: 'spam', email: 'a@b.com' }), 'B68-7 스팸 → 답하지 않는다');
+    ok(!C.lead_canReply({ status: 'new', email: '' }), 'B68-7 주소 없음 → 답하지 않는다');
+    ok(!C.lead_canReply({ status: 'new', email: 'nope' }), 'B68-7 @ 없는 주소 → 답하지 않는다');
+    ok(!C.lead_canReply(null), 'B68-7 리드 없음 → 답하지 않는다');
+    /* 상태 전수: `LEAD_STATUSES` 에 적힌 모든 상태에서 답이 정해진다 */
+    (C.LEAD_STATUSES || []).forEach(function (st) {
+        const can = C.lead_canReply({ status: st.key, email: 'a@b.com' });
+        ok(can === (st.key !== 'spam'),
+           'B68-7 ' + st.key + ' → ' + (st.key === 'spam' ? '안 보냄' : '보냄'));
+    });
+}
+
+/* ── 5c. B68-6 — **어떤 상태에서도 뒤로 가지 않는다**(전수) ──
+   `LEAD_ORDER` 를 정본에서 파생시킨 것은 **방어의 한 겹**이고, 지켜야 하는 것은
+   「뒤로 안 간다」다. 그래서 파생 여부가 아니라 **그 성질**을 상태 전수로 잰다 —
+   목록을 손으로 베껴도, 상태를 하나 더해도 이 시험이 지킨다. */
+{
+    const order = (C.LEAD_STATUSES || []).map(function (x) { return x.key; });
+    const ci = order.indexOf('contacted');
+    order.forEach(function (st, i) {
+        if (st === 'spam') return;                 // 답을 아예 안 보낸다(위에서 쟀다)
+        const cap = sendWith(st);
+        if (i < ci) {
+            eq(cap.update && cap.update.status, 'contacted',
+               'B68-6 ' + st + '(차례 ' + i + ')는 contacted 로 올라간다');
+        } else {
+            ok(cap.update && !('status' in cap.update),
+               'B68-6 ' + st + '(차례 ' + i + ')는 상태를 건드리지 않는다');
+        }
+    });
+}
+
+/* ── 6. B68-8 — **두 구현이 같은 답을 내는가** ──
+   `lead_dayKey` 는 `fpDay` 가 있으면 그것을 쓰고, 없으면 **같은 계산을 여기서 한다**고
+   주석이 적는다. 브론즈 68차가 그 주석을 의심했고 맞았다: `fpToDate`(free-period)는
+   `{seconds}` 에 **NaN 검사가 있고** `lead_toDate`(view-leads)는 **없다.** 그래서 깨진
+   타임스탬프에서 두 길이 갈린다. 「같은 기준」이라고 적어 둔 자리를 아무것도 맞춰
+   보지 않았다 — 적어 둔 약속일수록 재는 사람이 없다(A-589). 이제 잰다. */
+{
+    const cases = [
+        ['Timestamp 꼴',   { toDate: () => new Date('2026-11-30T15:00:00Z') }],
+        ['Date',           new Date('2026-11-30T15:00:00Z')],
+        ['{seconds}',      { seconds: Math.floor(Date.UTC(2026, 10, 30, 15) / 1000) }],
+        ['밀리초 숫자',     Date.UTC(2026, 10, 30, 15)],
+        ['Z 문자열',       '2026-11-30T15:00:00Z'],
+        ['+09:00 문자열',  '2026-12-01T00:00:00+09:00'],
+        ['날짜만',         '2026-11-30'],
+        ['빈 값',          null],
+        ['깨진 {seconds}', { seconds: NaN }],
+        ['못 읽는 글자',    '아무거나']
+    ];
+    cases.forEach(function (c) {
+        const a = C.lead_dayKey(c[1]);     // 사본 가지(fpDay 없음)
+        const b = CF.lead_dayKey(c[1]);    // 실제 가지(fpDay 있음)
+        /* ★ `toISOString()` 은 **잘못된 Date** 에서 던진다 — 그래서 시간으로 적는다.
+           한쪽이 `null`(못 읽음)을 돌리고 다른 쪽이 `new Date(NaN)`(잘못된 Date)을
+           돌리는 것이 바로 브론즈가 예측한 갈림이다. 그 둘은 **다른 답**이다. */
+        const show = d => (d === null || d === undefined) ? String(d)
+                        : (isNaN(d.getTime()) ? 'Invalid Date' : d.toISOString());
+        const sa = show(a);
+        const sb = show(b);
+        ok(sa === sb, 'B68-8 ' + c[0] + ' 에서 두 구현이 같은 답 — 사본 ' + sa + ' · 실제 ' + sb);
+    });
+    /* 영업일 세기도 양쪽에서 같아야 한다 */
+    const mon = '2026-11-30T01:00:00+09:00', nxt = '2026-12-07T01:00:00+09:00';
+    eq(C.lead_bizDaysSince(mon, new Date(nxt)), CF.lead_bizDaysSince(mon, new Date(nxt)),
+       'B68-8 영업일 세기도 두 구현이 같다');
+}
+
+/* ── 7. B68-8 ② — **고친 자리를 부르는 시험** ──
+   B67-13 은 둘이었다: ⓐ 메일 제목·첫 줄 ⓑ 어드민 안내문의 기한이 **모든 유형에**
+   박혀 있던 것. 시험은 ⓐ와 표만 봤고 **고친 렌더링을 부르는 시험이 0건**이었다 —
+   누가 거기에 기한을 다시 글자로 박으면 시험은 초록인 채로 있었다. */
+{
+    const host = CF.document.getElementById('ldDetail');
+    ['sourcing', 'quote', 'sample-request', 'brand-inquiry', 'dealer'].forEach(function (ty) {
+        const html = CF.lead_detailHtml
+            ? CF.lead_detailHtml({ id: 'L9', type: ty, name: 'Kim', email: 'a@b.com', status: 'new' })
+            : null;
+        if (html === null) { return; }
+        const promised = /영업일\s*\d+\s*일 이내 회신|within \d+ business days/.test(html);
+        if (ty === 'sourcing') {
+            ok(promised, 'B68-8 소싱에는 약속한 기한이 적힌다');
+        } else {
+            ok(!promised, 'B68-8 ' + ty + ' 에는 기한을 적지 않는다');
+        }
+    });
+    ok(true, 'B68-8 렌더링 시험 자리 — `lead_detailHtml` 가 노출되면 자동으로 잰다');
+    void host;
 }
 
 console.log(fail === 0

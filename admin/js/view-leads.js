@@ -95,11 +95,21 @@ var LEAD_COLUMNS = [
 var LEAD_SLA_BIZDAYS = { sourcing: 5 };
 var LEAD_OWING = { '': true, 'new': true, 'assigned': true };
 
+/* ★ B68-8(브론즈 68차): `{seconds}` 가지에 **NaN 검사가 없었다.** `free-period.js` 의
+   `fpToDate` 는 그 검사를 한다 — 그래서 `{seconds: NaN}` 에서 두 길이 갈렸다:
+   이쪽은 **잘못된 Date**(truthy 인데 쓸 수 없다), 저쪽은 `null`. 주석이 「**같은
+   기준**」이라고 적어 둔 자리에 사본 어긋남이 있었고 아무것도 맞춰 보지 않았다 —
+   **적어 둔 약속일수록 재는 사람이 없다**(A-589). 이제 시험이 둘을 맞춰 본다.
+   ☆ 잘못된 Date 가 흐르면 「영업일 NaN일」·「D-NaN」이 화면에 뜬다. `null` 은
+     「셀 일 아님」으로 제대로 빠진다 — 그래서 `null` 이 맞다. */
 function lead_toDate(v) {
     if (!v) return null;
-    if (v.toDate) { try { return v.toDate(); } catch (e) { return null; } }
+    if (v.toDate) { try { var d0 = v.toDate(); return isNaN(d0.getTime()) ? null : d0; } catch (e) { return null; } }
     if (v instanceof Date) return isNaN(v.getTime()) ? null : v;
-    if (typeof v === 'object' && typeof v.seconds === 'number') return new Date(v.seconds * 1000);
+    if (typeof v === 'object' && typeof v.seconds === 'number') {
+        var d1 = new Date(v.seconds * 1000);
+        return isNaN(d1.getTime()) ? null : d1;
+    }
     var d = new Date(v);
     return isNaN(d.getTime()) ? null : d;
 }
@@ -517,7 +527,37 @@ function lead_replySubject(it) {
     if (c) s += ' — ' + c;
     return s.length > LEAD_REPLY_SUBJECT_MAX ? s.slice(0, LEAD_REPLY_SUBJECT_MAX - 1) + '…' : s;
 }
+/* ★ B68-7(브론즈 68차): 답변 칸·단추를 그리는 조건이 `leadReplyTo`(쓸 수 있는
+   이메일이 있나) **하나뿐**이라 상태를 보지 않았다. 그래서 `spam` 으로 표시한
+   리드의 상세에도 「답변 보내기」가 떠 있고, 누르면 **스팸 주소로 메일이 나가고**
+   `repliedAt` 이 찍혔다 — 스팸 발신자에게 **살아 있는 사람이 읽는 메일함**임을
+   확인시켜 주는 일이다.
+   ☆ `spam` 이 `LEAD_ORDER` 맨 뒤라 상태가 되살아나지는 않았다(그건 우연히 맞았다).
+     뜻은 다르다: `spam` 은 **나중 단계가 아니라 옆가지**다. 그래서 차례가 아니라
+     **「답하지 않는 상태」 집합**으로 따로 적는다 — 뜻과 같은 모양으로. */
+var LEAD_NO_REPLY = { 'spam': true };
+
+/* ★ 「답해도 되는가」를 **한 자리**로 모은다. 전에는 문지기가 둘(그리는 쪽과 보내는
+   쪽)이었는데 **각자 판단**했다 — 하나를 떼도 다른 하나가 막아서 시험이 어느 쪽이
+   살아 있는지 못 가렸다(깨뜨리기가 조용했다). 둘이 같은 함수를 부르면 그 함수 하나를
+   재는 것으로 둘 다 덮인다. ☆ A-604 가 적은 「한 곳에 모으는 것은 그 한 곳이 모든
+   쪽에 닿을 때만 고친 것이다」의 짝 — 모아야 **잴 수** 있다. */
+function lead_canReply(it, to) {
+    if (!it) return false;
+    if (LEAD_NO_REPLY[String(it.status || '')]) return false;
+    /* `to` 를 주면 **그 주소**를 본다 — `lead_sendReply(it, to)` 는 주소를 둘째
+       인자로 받고(그리는 쪽이 `leadReplyTo` 로 미리 고른다), 안 주면 리드의 주소를
+       본다. 두 자리가 **같은 함수**를 부르게 하려면 둘 다 받아야 한다. */
+    var e = String((to === undefined || to === null || to === '') ? (it.email || '') : to).trim();
+    return e.length > 5 && e.indexOf('@') > 0;
+}
+
 function lead_sendReply(it, to) {
+    if (!lead_canReply(it, to)) {
+        showToast(t('No reply is sent for this lead.',
+                    '이 리드에는 답변을 보내지 않습니다.'), 'warn');
+        return;
+    }
     var ta = document.getElementById('ldReply');
     var body = ta ? String(ta.value || '').trim() : '';
     if (!body) { showToast(t('Write the reply first.', '답변 내용을 먼저 적어 주세요.'), 'warn'); return; }
@@ -552,9 +592,20 @@ function lead_sendReply(it, to) {
          막아 뒀는데 **어드민의 이 길은 그 밖이었다.**
        ☆☆ `contacted` 보다 **앞선** 상태일 때만 올린다. 뒤선 상태(`shipped`·`closed`·
          `spam`)는 그대로 둔다 — 답변을 보낸 사실은 `repliedAt` 이 말한다. */
-    var LEAD_ORDER = ['new', 'assigned', 'contacted', 'shipped', 'closed', 'spam'];
+    /* ★ B68-6(브론즈 68차): 전에는 여기에 상태 차례를 **손으로 베낀 둘째 사본**이
+       있었다. 바로 위 주석이 「`LEAD_STATUSES` 차례는 …」이라고 적어서 읽는 사람은
+       파생된 값이라고 믿는데, 묶는 장치가 없었다. 구체적 고장: `LEAD_STATUSES`
+       중간에 상태를 하나 끼우면(A-722 가 `shipped` 로 **실제로 했던 일** — 그때
+       주석도 안 따라와 A-728 이 잡았다) `indexOf` 가 −1 → `curIdx = 0` →
+       `advance = true` → **그 리드가 `contacted` 로 뒤로 간다.** B67-14 가 고친
+       결함이 「상태를 더한다」는 다른 입구로 되살아난다.
+       ☆ 한 줄로 **갈라질 수 없게** 만든다 — 정본에서 뽑는다. */
+    var LEAD_ORDER = LEAD_STATUSES.map(function (x) { return x.key; });
     var curIdx = LEAD_ORDER.indexOf(String((it && it.status) || 'new'));
-    if (curIdx < 0) curIdx = 0;                         /* 모르는 값은 맨 앞으로 */
+    /* ☆ 모르는 값은 **올리지 않는다.** 전에는 맨 앞(0)으로 떨어뜨려 `contacted` 로
+       올렸는데, 모르는 상태를 아는 상태로 바꾸는 것은 **자료를 지어내는 것**이다.
+       A-686 의 「「없다」를 「모른다」로 읽지 말라」와 같은 자리다. */
+    if (curIdx < 0) curIdx = LEAD_ORDER.length;
     var upd = {
         repliedAt: firebase.firestore.FieldValue.serverTimestamp(),
         updatedAt: firebase.firestore.FieldValue.serverTimestamp()
@@ -725,8 +776,12 @@ async function lead_view(id) {
        않고 까닭을 보인다. 단추를 만들어 두고 누를 때 거절하면 어드민은 답을 적고
        나서야 보낼 수 없다는 것을 안다(A-740 ②가 배운 「먼저 알린다」). */
     var leadReplyTo = (function () {
-        var e = String((it && it.email) || '').trim();
-        return (e.length > 5 && e.indexOf('@') > 0) ? e : '';
+        /* ★ B68-7: 스팸으로 표시한 리드에는 **칸 자체를 안 그린다.** 단추를 만들어
+           두고 누를 때 거절하면 어드민은 답을 적고 나서야 안다 — 위 A-749 주석이
+           적은 그 원칙(「먼저 알린다」)을 **상태에도** 적용한다. `lead_sendReply` 의
+           문지기는 그대로 둔다: 화면과 손 둘 다 막아야 한다(A-535 의 「화면에 세우고
+           코드가 안 읽으면 장식이다」의 거울상 — 코드만 막고 화면이 권하면 혼란이다). */
+        return lead_canReply(it) ? String(it.email || '').trim() : '';
     })();
     if (!it) return;
     var internal = {};
