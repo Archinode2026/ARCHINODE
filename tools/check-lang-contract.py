@@ -338,6 +338,28 @@ def check_elements(problems, supported, deferred):
                         # 세어서 알리기만 한다 — A-368 참고.
                         deferred.append((p, h['line'], msg))
 
+            # [2c] A-758: **안이 완전히 빈 자리.** [2] 는 `not inner` 로 빠져나가므로
+            #   빈 글은 「data-en 도 data-ko 도 아니다」로 세지 않고 통과했다 —
+            #   A-392 가 그 틈을 적어 두고 「지금 넣으면 상시 보류가 늘어난다」며
+            #   검사기에 넣지 않았다. 그때는 58곳이 **의도된 것**이었다(글을 두 번
+            #   적지 않으려고 그렇게 쓴 쪽). 지금 남은 것은 5곳뿐이고 그중 넷은
+            #   **BIM 라이선스·제3자 제공 고지**였다 — JS 가 칠하기 전이나 JS 가
+            #   꺼져 있으면 접이문 이름조차 없는 빈 줄이다. 그래서 틈을 좁혔다.
+            #   ★ 빈 글이 **맞는** 자리도 있다: 기준 속성 자체가 비어 있을 때
+            #   (`data-en="" data-ko=" 브랜드 입점 신청"` — 한국어 전용 조각).
+            #   그래서 **기준 속성이 비어 있지 않을 때만** 문제로 본다.
+            #   ☆ 배운 것: **틈을 적어 두는 것으로 끝나지 않는다** — 그 틈에 든 것이
+            #   줄어들면 틈을 닫을 때가 온다. A-392 는 「급하지 않다」고 적었고 맞았다.
+            if en is not None and inner == '' and not is_generated(inner):
+                ref_lang = 'ko' if os.path.basename(p).startswith('magazine') else 'en'
+                ref = (ko if ref_lang == 'ko' else en)
+                if ref and ref.strip() and ref.strip() != '.':
+                    problems.append(('[2c] 빈 글', p, h['line'],
+                                     '<%s> 안이 완전히 비어 있다 — data-%s 에는 글이 있다. '
+                                     'JS 가 칠하기 전이나 JS 가 꺼져 있으면 이 자리는 '
+                                     '빈 줄로 보인다: %r'
+                                     % (h['tag'], ref_lang, ref.strip()[:60])))
+
             # [2] 안에 든 글 — 짝이 둘 다 있을 때만 의미가 있다
             if en is None or ko is None or not inner:
                 continue
