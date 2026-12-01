@@ -356,14 +356,6 @@ const fadeObs = new IntersectionObserver(entries => {
   entries.forEach(e => { if (e.isIntersecting) { e.target.classList.add('visible'); fadeObs.unobserve(e.target); }});
 }, { threshold: 0.1, rootMargin: '0px 0px -40px 0px' });
 fadeEls.forEach(el => fadeObs.observe(el));
-document.querySelectorAll('.product-wish').forEach(btn => {
-  btn.addEventListener('click', function(e) {
-    e.stopPropagation();
-    const icon = this.querySelector('i');
-    icon.classList.toggle('far');
-    icon.classList.toggle('fas');
-  });
-});
 </script>
 <script src="../search.js?v=20261106a"></script>
 <script src="../lang.js?v=20261106a"></script>

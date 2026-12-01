@@ -1910,16 +1910,6 @@ const fadeObserver = new IntersectionObserver((entries) => {
 }, { threshold: 0.1, rootMargin: '0px 0px -40px 0px' });
 fadeEls.forEach(el => fadeObserver.observe(el));
 
-/* ===== WISHLIST TOGGLE ===== */
-document.querySelectorAll('.product-wish').forEach(btn => {
-  btn.addEventListener('click', function(e) {
-    e.stopPropagation();
-    const icon = this.querySelector('i');
-    icon.classList.toggle('far');
-    icon.classList.toggle('fas');
-    this.style.color = icon.classList.contains('fas') ? 'var(--black)' : 'var(--gray-500)';
-  });
-});
 </script>
 <script src="brand-gate.js?v=20261125a"></script>
 <script src="search.js?v=20261106a"></script>

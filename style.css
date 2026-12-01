@@ -752,23 +752,6 @@ body .scroll-top {
   gap: 24px;
 }
 .product-card { cursor: pointer; }
-.product-wish {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  width: 36px;
-  height: 36px;
-  background: var(--white);
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 0.85rem;
-  color: var(--ink-soft);
-  opacity: 0;
-  transition: all 0.3s;
-}
-.product-card:hover .product-wish { opacity: 1; }
 @media (max-width: 1024px) { .products-grid { grid-template-columns: repeat(3, 1fr); } }
 @media (max-width: 768px) { .products-grid { grid-template-columns: repeat(2, 1fr); } }
 
@@ -1584,10 +1567,10 @@ body .stats-section.band-grey { color: var(--black); }
 /* ===== A-135: PRINT STYLES ===== */
 @media print {
   /* 화면 전용 요소 전부 숨기기 */
-  .header, .announcement-bar, .search-overlay, .hero-dots, .hero-pause-btn,
+.header, .announcement-bar, .search-overlay, .hero-dots, .hero-pause-btn,
   .scroll-top, .mobile-toggle, .footer-social, #archi-cookie-banner,
   .cta-listing, .nav-cta, .search-toggle, .lang-switcher, .lang-switcher-floating,
-  button[onclick*="copy"], .copy-btn, .product-wish, .btn-like {
+  button[onclick*="copy"], .copy-btn, .btn-like {
     display: none !important;
   }
   /* A-412(2026-11-09): 전에는 `body { ... }` 였는데 **2523행의 기본
