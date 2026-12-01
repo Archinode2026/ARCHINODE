@@ -885,7 +885,27 @@ form.addEventListener('submit', async function(e) {
 
         // 2. Firestore에 브랜드 데이터 저장 (XSS 방어: 텍스트 필드 이스케이프)
         await archinodeWithTimeout(db.collection('brands').doc(uid).set({
-            brandName: escapeHtml(brandName),
+            /* ★★ A-754(2026-12-01) — **A-708 의 결정 대기를 닫았다.**
+               승리님 결정(2026-12-01): **걷기 + 이미 담긴 자료 정리를 한 번에.**
+               공개 폼이 파이어스토어에 담을 때 `escapeHtml()` 을 지나고 있었다
+               (18칸: 여기 5 · `products/view.html` 8 · `request-consultation.html` 5).
+               `:878` 주석에 「XSS 방어」라고 적힌 **의도된 방어**였는데, A-167 이
+               그 뒤에 계약을 정했다 — **파이어스토어는 평문, 화면이 출력 시점에 한 번.**
+               그 계약대로 그리는 쪽에 escape 가 전부 들어갔으므로 **두 겹**이었고,
+               그래서 `&Tradition` 이 `&amp;Tradition` 으로, `O'Brien` 이
+               `O&#039;Brien` 으로 **메일과 화면에 글자로** 나갔다.
+               ★ 안전 관문은 A-708 이 **손으로 전수 확인**했다 — 후보 12자리를 하나씩
+                 열어 전부 거짓 양성(삼항의 검사부 6 · 이미 escape 3 · JS 예외 글 3)이고,
+                 `dd()`·`rvSpan()` 같은 도움 함수도 본문을 읽어 확인했다.
+                 오늘 `innerHTML` 로 그리는 고위험 셋을 다시 봤다 — `brands/view.html:742`·
+                 `767` 과 `products/view.html:676`·`688` 은 변수에 담아 escape 하고,
+                 `admin/bim-requests.html:254`·`303` 은 표·상세에서 escape 한다.
+                 escape 없이 쓰는 자리는 **평문 메일 본문과 확인창**이라 HTML 이 아니다 —
+                 거기서 엔티티가 글자로 보이는 것이 바로 이 결함이다.
+               ★ `escapeHtml` 은 **null 막이도 겸했다**(이 쪽은 `textContent` 로 넣으니
+                 `undefined` 가 글자 'undefined' 가 된다). 그냥 떼면 규칙의 `is string`
+                 에 걸리므로 `String(x || '')` 로 그 몫만 남긴다. */
+            brandName: String(brandName || ''),
             slug: slug,
             country: document.getElementById('country').value.trim(),
             /* A-439 — 검수대장 */
@@ -896,8 +916,8 @@ form.addEventListener('submit', async function(e) {
                 return 'https://' + t.replace(/^\/+/, '');
             })(document.getElementById('website').value),
             category: Array.from(document.querySelectorAll('input[name="category"]:checked')).map(cb => cb.value),
-            productType: escapeHtml(document.getElementById('productType').value.trim()),
-            description: escapeHtml(document.getElementById('description').value.trim()),
+            productType: String(document.getElementById('productType').value.trim() || ''),
+            description: String(document.getElementById('description').value.trim() || ''),
             /* A-480 — 검수대장 */
             status: 'pending',       // pending → approved → rejected
             createdAt: firebase.firestore.FieldValue.serverTimestamp(),
@@ -910,8 +930,8 @@ form.addEventListener('submit', async function(e) {
         /* A-480 — 검수대장 */
         await archinodeWithTimeout(
             db.collection('brands').doc(uid).collection('internal').doc('contact').set({
-                contactName: escapeHtml(document.getElementById('contactName').value.trim()),
-                position: escapeHtml(document.getElementById('position').value.trim()),
+                contactName: String(document.getElementById('contactName').value.trim() || ''),
+                position: String(document.getElementById('position').value.trim() || ''),
                 email: email,
                 phone: document.getElementById('phone').value.trim(),
                 referral: document.getElementById('referral').value,      // referral=수동 선택(드롭다운)

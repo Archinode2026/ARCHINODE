@@ -653,15 +653,16 @@ async function submitConsult(e) {
     const dbRef = firebase.firestore();
     /* A-263 · A-490 · A-575 — 검수대장 */
     const consultDoc = {
-      companyName: escapeHtml(companyName),
-      contactName: escapeHtml(contactName),
+            /* A-754: 담는 쪽의 `escapeHtml` 을 걷었다 — 까닭은 `list-your-brand.html` 의 A-754 주석. `String(x || '')` 는 null 막이 몫만 남긴 것이다. */
+      companyName: String(companyName || ''),
+      contactName: String(contactName || ''),
       email: email,
-      phone: escapeHtml(phone),
+      phone: String(phone || ''),
       website: website,
-      country: escapeHtml(country),
+      country: String(country || ''),
       category: category,
       description: description,
-      timing: escapeHtml(timing),
+      timing: String(timing || ''),
       budget: budget,
       status: 'pending',
       // A-535: 동의한 사실을 남긴다

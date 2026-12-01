@@ -365,6 +365,10 @@ function set_loadCategories() {
         if (!cats.mains.length) throw new Error('SUBCATEGORIES not found');
         set_state.cats = cats;
         panel.innerHTML = set_categoriesHtml(cats);
+        /* A-754: 그린 뒤에 엮는다. 선택칸·단추를 만들어 두고 리스너를 안 붙이면
+           **아무 일도 안 하는 단추**가 된다 — A-750 에서 거르개로 같은 실수를
+           했고 `check-dead-buttons.py` 가 잡는 그 모양이다. */
+        unescBind();
     }).catch(function (err) {
         console.error('[settings] categories load failed', err);
         panel.innerHTML = '<p class="adm-msg err">' + escapeHtml(t('Could not read categories from ', '카테고리를 읽지 못했습니다: ') + SET_PORTAL_PATH + ' — ' + ((err && err.message) || '')) + '</p>'
@@ -426,7 +430,8 @@ function set_categoriesHtml(cats) {
         html += '<tr><td class="adm-nowrap"><strong>' + escapeHtml(c.en) + '</strong><small class="adm-log-sub">' + escapeHtml(c.ko) + ' · ' + escapeHtml(String(c.subs.length)) + '</small></td>'
             + '<td>' + subs + '</td></tr>';
     }
-    html += '</tbody></table></div>' + set_adminsHtml();   // A-752(B66-2): adm-table-wrap 닫기
+    html += '</tbody></table></div>' + set_adminsHtml()
+        + unescToolHtml();   // A-754: 일회성 정리 도구
     return html;
 }
 
@@ -440,4 +445,236 @@ function set_adminsHtml() {
     for (var i = 0; i < list.length; i++) html += '<li>' + escapeHtml(list[i]) + '</li>';
     if (!list.length) html += '<li class="adm-muted">' + escapeHtml(t('ADMIN_EMAILS not loaded', 'ADMIN_EMAILS 미로드')) + '</li>';
     return html + '</ul>';
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   이스케이프 되돌리기 — 일회성 정리 도구 (A-754, 2026-12-01)
+
+   A-708 이 찾고 승리님이 2026-12-01 에 결정했다: **걷기 + 이미 담긴 자료
+   정리를 한 번에.** 걷기는 공개 폼 셋에서 끝냈다(18칸). 그런데 **그 전에
+   담긴 줄들은 escape 된 채 남아** 새 줄과 섞인다 — `Smith &amp; Co.` 와
+   `Smith & Co.` 가 같은 목록에 나란히 선다.
+
+   ★ 왜 스크립트가 아니라 어드민 화면인가: 서버 쪽 자격증명이 없다.
+     어드민 로그인으로 규칙이 허용하는 `update` 를 쓰는 것이 유일한 길이고,
+     그게 더 안전하다(비밀키를 만들지 않는다).
+
+   ★ **미리보기가 먼저다.** 무엇이 어떻게 바뀌는지 전부 보여 주고, 그 다음에
+     「실행」이 열린다. 실 데이터를 고치는 일이라 한 번에 돌리지 않는다
+     (대장의 「실 데이터는 승리님 확인 뒤에」 규율).
+
+   ★ 되돌리기는 **한 번만** 해야 한다. 두 번 돌리면 `&amp;amp;` 가 `&amp;` 로
+     풀리듯 **한 겹 더 벗겨진다** — 그래서 `&amp;`·`&lt;`·`&gt;`·`&quot;`·
+     `&#039;` **다섯 꼴이 하나도 없으면 「바꿀 것 없음」**으로 세고, 실행 뒤
+     미리보기를 다시 돌려 0건이 되는 것으로 확인한다.
+   ═══════════════════════════════════════════════════════════════════ */
+
+/* 걷었던 18칸과 **같은 칸들**만 본다. 다른 칸을 건드리면 되돌릴 근거가 없다. */
+var UNESC_TARGETS = [
+    { col: 'brands',        fields: ['brandName', 'productType', 'description'] },
+    { col: 'bim-requests',  fields: ['name', 'company', 'title', 'phone',
+                                     'projectName', 'projectType', 'projectTimeline', 'projectScale'] },
+    { col: 'consultations', fields: ['companyName', 'contactName', 'phone', 'country', 'timing'] }
+];
+/* `brands/{id}/internal/contact` 의 두 칸 — 공개 문서가 아니라 서브컬렉션이다 */
+var UNESC_CONTACT_FIELDS = ['contactName', 'position'];
+
+/* 다섯 꼴만 되돌린다. `escapeHtml` 이 만든 것이 정확히 그 다섯이다
+   (`&` → `&amp;` 가 **마지막에** 풀려야 한다 — 먼저 풀면 `&amp;lt;` 가
+    `&lt;` 로 바뀌고 다음 치환이 그것을 `<` 로 또 풀어 한 겹 더 벗겨진다). */
+function unescOnce(v) {
+    if (typeof v !== 'string') return v;
+    return v
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .replace(/&quot;/g, '"')
+        .replace(/&#0?39;/g, "'")
+        .replace(/&amp;/g, '&');
+}
+function unescHasEntity(v) {
+    return typeof v === 'string' && /&(?:amp|lt|gt|quot|#0?39);/.test(v);
+}
+
+var unescPlan = null;   // 미리보기 결과를 들고 있는다 — 실행은 이것만 쓴다
+
+async function unescScan() {
+    var out = { rows: [], docs: 0, fields: 0, err: [] };
+    for (var i = 0; i < UNESC_TARGETS.length; i++) {
+        var t = UNESC_TARGETS[i];
+        var snap;
+        try {
+            snap = await db.collection(t.col).get();
+        } catch (e) {
+            out.err.push(t.col + ': ' + ((e && e.message) || e));
+            continue;
+        }
+        for (var j = 0; j < snap.docs.length; j++) {
+            var doc = snap.docs[j], d = doc.data() || {}, changes = {};
+            for (var k = 0; k < t.fields.length; k++) {
+                var f = t.fields[k];
+                if (unescHasEntity(d[f])) changes[f] = { from: d[f], to: unescOnce(d[f]) };
+            }
+            if (Object.keys(changes).length) {
+                out.rows.push({ col: t.col, id: doc.id, label: d.brandName || d.companyName || d.name || doc.id, changes: changes });
+                out.docs++; out.fields += Object.keys(changes).length;
+            }
+            /* brands 는 서브컬렉션도 본다 */
+            if (t.col === 'brands') {
+                var cdoc = null;
+                try { cdoc = await db.collection('brands').doc(doc.id).collection('internal').doc('contact').get(); }
+                catch (e) { out.err.push('brands/' + doc.id + '/internal/contact: ' + ((e && e.message) || e)); }
+                if (cdoc && cdoc.exists) {
+                    var cd = cdoc.data() || {}, cch = {};
+                    for (var m = 0; m < UNESC_CONTACT_FIELDS.length; m++) {
+                        var cf = UNESC_CONTACT_FIELDS[m];
+                        if (unescHasEntity(cd[cf])) cch[cf] = { from: cd[cf], to: unescOnce(cd[cf]) };
+                    }
+                    if (Object.keys(cch).length) {
+                        out.rows.push({ col: 'brands/' + doc.id + '/internal', id: 'contact', parent: doc.id,
+                                        label: (d.brandName || doc.id) + ' (담당자)', changes: cch });
+                        out.docs++; out.fields += Object.keys(cch).length;
+                    }
+                }
+            }
+        }
+    }
+    return out;
+}
+
+function unescRenderPlan(plan) {
+    var host = document.getElementById('unescResult');
+    if (!host) return;
+    if (plan.err.length) {
+        host.innerHTML = '<p class="adm-err-inline" style="color:#991b1b;">'
+            + escapeHtml(t('Could not read some collections — the plan below is incomplete: ',
+                           '일부 컬렉션을 읽지 못했습니다 — 아래 계획은 불완전합니다: '))
+            + escapeHtml(plan.err.join(' / ')) + '</p>';
+    } else {
+        host.innerHTML = '';
+    }
+    if (!plan.rows.length) {
+        host.innerHTML += '<p>' + escapeHtml(t('Nothing to change — no stored value contains an HTML entity.',
+                                               '바꿀 것이 없습니다 — 엔티티가 남은 저장값이 없습니다.')) + '</p>';
+        var rb0 = document.getElementById('unescRunBtn');
+        if (rb0) rb0.disabled = true;
+        return;
+    }
+    var h = '<p><strong>' + escapeHtml(t('Documents to change: ', '바꿀 문서: ')) + plan.docs + '</strong> · '
+          + escapeHtml(t('fields: ', '칸: ')) + plan.fields + '</p>'
+          + '<div class="adm-table-wrap"><table><thead><tr>'
+          + '<th>' + escapeHtml(t('Collection', '컬렉션')) + '</th><th>' + escapeHtml(t('Document', '문서')) + '</th>'
+          + '<th>' + escapeHtml(t('Field', '칸')) + '</th><th>' + escapeHtml(t('Now', '지금')) + '</th>'
+          + '<th>' + escapeHtml(t('After', '바뀐 뒤')) + '</th></tr></thead><tbody>';
+    for (var i = 0; i < plan.rows.length; i++) {
+        var r = plan.rows[i], ks = Object.keys(r.changes);
+        for (var j = 0; j < ks.length; j++) {
+            var c = r.changes[ks[j]];
+            h += '<tr><td class="adm-nowrap">' + escapeHtml(r.col) + '</td>'
+               + '<td>' + escapeHtml(r.label) + '</td>'
+               + '<td class="adm-nowrap">' + escapeHtml(ks[j]) + '</td>'
+               + '<td><code>' + escapeHtml(String(c.from).slice(0, 120)) + '</code></td>'
+               + '<td><code>' + escapeHtml(String(c.to).slice(0, 120)) + '</code></td></tr>';
+        }
+    }
+    host.innerHTML += h + '</tbody></table></div>';
+    var rb = document.getElementById('unescRunBtn');
+    if (rb) rb.disabled = false;
+}
+
+async function unescPreview() {
+    var btn = document.getElementById('unescScanBtn');
+    if (btn) btn.disabled = true;
+    showToast(t('Scanning…', '훑는 중…'), 'success');
+    try {
+        unescPlan = await unescScan();
+        unescRenderPlan(unescPlan);
+    } catch (e) {
+        console.error('[unesc] 미리보기 실패', e);
+        showToast(t('Preview failed: ', '미리보기 실패: ') + ((e && e.message) || ''), 'error');
+    }
+    if (btn) btn.disabled = false;
+}
+
+async function unescRun() {
+    if (!unescPlan || !unescPlan.rows.length) {
+        showToast(t('Run the preview first.', '미리보기를 먼저 돌려 주세요.'), 'warn');
+        return;
+    }
+    if (unescPlan.err.length) {
+        showToast(t('Some collections could not be read — fix that first.',
+                    '읽지 못한 컬렉션이 있습니다 — 그것을 먼저 해결해 주세요.'), 'error');
+        return;
+    }
+    var ok = await admConfirm(t('Un-escape stored values', '저장값 되돌리기'),
+        t('This rewrites ' + unescPlan.docs + ' documents (' + unescPlan.fields + ' fields). '
+          + 'It cannot be undone. Run it only once.',
+          unescPlan.docs + '개 문서(' + unescPlan.fields + '칸)를 고칩니다. '
+          + '되돌릴 수 없고, **한 번만** 돌려야 합니다.'));
+    if (!ok) return;
+    var btn = document.getElementById('unescRunBtn');
+    if (btn) btn.disabled = true;
+    var done = 0, failed = [];
+    for (var i = 0; i < unescPlan.rows.length; i++) {
+        var r = unescPlan.rows[i], upd = {}, ks = Object.keys(r.changes);
+        for (var j = 0; j < ks.length; j++) upd[ks[j]] = r.changes[ks[j]].to;
+        try {
+            if (r.parent) {
+                await db.collection('brands').doc(r.parent).collection('internal').doc('contact').set(upd, { merge: true });
+            } else {
+                await db.collection(r.col).doc(r.id).update(upd);
+            }
+            done++;
+        } catch (e) {
+            failed.push(r.col + '/' + r.id + ': ' + ((e && e.message) || e));
+        }
+    }
+    if (typeof logAdmin === 'function') {
+        logAdmin({ action: 'data.unescape', target: { col: 'multiple', id: '-', label: 'A-754' },
+                   from: '', to: String(done), note: failed.length ? ('실패 ' + failed.length) : '' });
+    }
+    if (failed.length) {
+        console.error('[unesc] 실패 목록', failed);
+        showToast(t('Rewrote ' + done + ', failed ' + failed.length + ' — see the console',
+                    done + '건 고쳤고 ' + failed.length + '건 실패 — 콘솔을 보십시오'), 'error');
+    } else {
+        showToast(t('Rewrote ' + done + ' documents', done + '개 문서를 고쳤습니다'), 'success');
+    }
+    unescPlan = null;
+    await unescPreview();   // 다시 훑어 0건이 되는지 확인한다
+}
+
+function unescToolHtml() {
+    var introEn = 'One-off cleanup (A-754). Values stored before 2026-12-01 kept HTML entities '
+                + '(&amp;amp; for &, &amp;#039; for ’) because the public forms escaped on write. '
+                + 'The forms no longer do. This rewrites the old rows to match. Preview first; run once.';
+    var introKo = '일회성 정리(A-754). 2026-12-01 이전에 담긴 값은 공개 폼이 저장할 때 escape 해서 '
+                + '엔티티가 글자로 남아 있습니다(& 가 &amp;amp; 로, ’ 가 &amp;#039; 로). '
+                + '폼은 이제 그러지 않습니다. 옛 줄을 거기에 맞춰 고칩니다. 미리보기를 먼저 보시고, 실행은 한 번만.';
+    return '<h4 class="adm-set-h4" ' + tAttr('Un-escape stored values', '저장값 이스케이프 되돌리기') + '>'
+         + escapeHtml(t('Un-escape stored values', '저장값 이스케이프 되돌리기')) + '</h4>'
+         + '<p class="adm-set-intro" ' + tAttr(introEn, introKo) + '>' + escapeHtml(t(introEn, introKo)) + '</p>'
+         /* ★ 한 가지 한계를 **미리보기에서 밝힌다.** 되돌리기는 글자만 보고 하므로,
+            원래 글에 `&amp;` 라는 **글자가 진짜** 들어 있었다면(HTML 을 설명하는 글 등)
+            그것도 `&` 로 바뀐다. 아주 드물지만 일어날 수 있고, 미리보기가 모든 변경을
+            보여 주니 승리님이 보고 멈출 수 있다. 숨기지 않고 적는다. */
+         + '<p class="adm-set-intro" style="color:#b45309;" '
+         +   tAttr('Limit: if a value really contained the text &amp;amp; (for example writing about HTML), it becomes & too. Check the preview rows before running.',
+                   '한계: 원래 글에 &amp;amp; 라는 글자가 **진짜** 들어 있었다면 그것도 & 로 바뀝니다(HTML 을 설명하는 글 등). 실행 전에 미리보기 줄을 확인해 주십시오.') + '>'
+         +   escapeHtml(t('Limit: if a value really contained the text &amp; (for example writing about HTML), it becomes & too. Check the preview rows before running.',
+                          '한계: 원래 글에 &amp; 라는 글자가 진짜 들어 있었다면 그것도 & 로 바뀝니다(HTML 을 설명하는 글 등). 실행 전에 미리보기 줄을 확인해 주십시오.'))
+         + '</p>'
+         + '<div class="adm-set-actions">'
+         +   '<button class="act-btn act-view" id="unescScanBtn">' + escapeHtml(t('Preview', '미리보기')) + '</button>'
+         +   '<button class="act-btn act-approve" id="unescRunBtn" disabled>' + escapeHtml(t('Run (once)', '실행 (한 번만)')) + '</button>'
+         + '</div>'
+         + '<div id="unescResult" style="margin-top:14px;font-size:0.85rem;"></div>';
+}
+
+/* A-754: 손잡이 엮기. 패널이 다시 그려질 때마다 불린다 — 요소가 새로 생기므로
+   매번 붙여야 한다(옛 요소에 붙인 리스너는 같이 사라진다). */
+function unescBind() {
+    var sb = document.getElementById('unescScanBtn');
+    var rb = document.getElementById('unescRunBtn');
+    if (sb) sb.addEventListener('click', unescPreview);
+    if (rb) rb.addEventListener('click', unescRun);
 }
