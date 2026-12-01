@@ -45,21 +45,11 @@ EXEMPT = {
     ('consultations', 'category'):
         '선택칸에서 고르는 값이라 임의 문자열이 아니다. 폼이 닫힌 목록을 준다',
 
-    # ⚠️ **확인 대기(2026-11-27, A-734)** — 아래 여섯은 전부 **어드민·포털이 나중에 채우는 칸**인데
-    #   `hasOnly` 에 적혀 있어 **공개 생성이 담을 수 있다.** 상한도 꼴 제약도 없다.
-    #   `bim-requests` 다섯과 같은 종류지만, 그쪽은 규칙 주석이 「leads 와 같은 이유로 상한을
-    #   둔다」고 의도를 적어 두어 바로 고쳤다. 이쪽은 **의도가 적혀 있지 않다** —
-    #   「생성 때 아예 없어야」로 조일지, 상한만 둘지는 지금 쓰기를 깨뜨릴 수 있어
-    #   밤에 혼자 정하지 않았다. 승리님 확인 뒤 **이 줄들을 지운다**.
-    #   확인할 것: 공개 폼(`lead-notify.js`·`products/view.html`·`sourcing-inquiry.html`·
-    #   `request-consultation.html`)이 생성 때 이 칸들을 **보내는가**. 안 보내면
-    #   `!('k' in request.resource.data)` 로 조이는 것이 맞다.
-    ('leads', 'updatedAt'):       '어드민이 나중에 채우는 칸 — 조일지 확인 대기(A-734)',
-    ('leads', 'assignedAt'):      '어드민이 배정할 때 채우는 칸 — 조일지 확인 대기(A-734)',
-    ('consultations', 'reviewerNote'): '어드민 메모 — 조일지 확인 대기(A-734)',
-    ('consultations', 'triageNote'):   '어드민 메모 — 조일지 확인 대기(A-734)',
-    ('consultations', 'reviewedAt'):   '어드민이 검토할 때 채우는 칸 — 조일지 확인 대기(A-734)',
-    ('inquiries', 'updatedAt'):   '나중에 채우는 칸 — 조일지 확인 대기(A-734)',
+    # ★ A-753(2026-12-01): **확인 대기를 닫았다.** A-734 가 「공개 폼이 이 칸들을
+    #   보내는가」를 확인 대기로 뒀고, 오늘 payload 를 직접 읽어 답을 얻었다 —
+    #   **보낸다.** 그래서 걷으면 폼이 깨진다. 보내는 값이 전부 고정이라
+    #   (`updatedAt` 은 `serverTimestamp()`, 나머지는 `null`) 규칙에서 **값을 못 박았다**.
+    #   이제 이 검사가 그 꼴을 `== request.time`·`== null` 로 인정하므로 면제가 필요 없다.
 }
 
 # 길이를 재지 않아도 되는 꼴
@@ -160,6 +150,19 @@ def main() -> int:
             # `.size() ==` 도 상한이다 — 정확한 크기로 못 박은 것이 더 조인 것이다
             #   (`inquiries.history.size() == 1`). A-570 이 `<` 도 상한이라고 적은 것과 같은 결.
             SZ = r"\.size\(\)\s*(?:<|==)"
+            ABSENT = r"!\(\s*'" + ek + r"'\s+in\s+request\.resource\.data\s*\)"
+            ABSENT_ALONE = ABSENT + r"(?!\s*\|\|)"
+            # `|| ` 뒤에 **같은 키**의 못 박음(고정값·닫힌 목록·길이 상한·꼴)이 와야 인정한다
+            RHS = (r"(?:request\.resource\.data|resource\.data)\." + ek
+                   + r"(?:\s*==|\s+in\s*\[|[^\n]{0,80}?" + SZ + r"|\s+" + TYPE_PINNED.pattern + r")")
+            ABSENT_OR_PINNED = ABSENT + r"\s*\|\|\s*" + RHS
+            # ★ `!('k' in d) || isAdmin()` 는 **키 못 박음이 아니라 권한 검사**다.
+            #   「공개 생성은 이 칸을 담을 수 없고, 어드민이면 담아도 된다」는 뜻이라
+            #   공개 쪽에는 「아예 없어야」와 같다. `leads.history` 가 이 꼴이고
+            #   (`firestore.rules` 의 `(!('history' in …) || isAdmin())`), 전에는
+            #   느슨한 패턴이 **우연히** 통과시켰다. 엄격해진 뒤 드러나서 **일부러**
+            #   인정한다 — 우연히 통과하는 것과 까닭을 알고 인정하는 것은 다르다.
+            ABSENT_OR_ADMIN = ABSENT + r"\s*\|\|\s*isAdmin\s*\(\s*\)"
             pats = [
                 r"\[\s*'" + ek + r"'\s*\][^\n]{0,80}?" + SZ,          # data['k'].size() <
                 r"\.data\." + ek + r"[^\n]{0,80}?" + SZ,               # data.k.size() <
@@ -168,7 +171,19 @@ def main() -> int:
                 r"get\(\s*'" + ek + r"'[^)]*\)\s*==",
                 r"\.data\." + ek + r"\s+in\s*\[",                          # data.k in ['a','b'] — 닫힌 목록
                 r"\[\s*'" + ek + r"'\s*\]\s+in\s*\[",
-                r"!\(\s*'" + ek + r"'\s+in\s+request\.resource\.data\s*\)",   # 생성 때 아예 없어야
+                # ★★ A-753(2026-12-01): 이 꼴이 **거짓 통과를 냈다.**
+                #   전에는 `!('k' in request.resource.data)` 가 보이면 「생성 때 아예
+                #   없어야」로 보고 통과시켰다. 그런데 A-753 이 쓴 꼴은
+                #     `(!('k' in d) || d.k == null)` — 「없거나, 있으면 null」이다.
+                #   뒤쪽 `== null` 을 떼도 앞쪽만 보고 **통과했다**(실제로는 `|| true` 가
+                #   되어 제약이 0인데도). 깨뜨리기 네 방향 중 **셋이 안 울어서** 알았다.
+                #   그래서 둘로 나눈다:
+                #     ㄱ. 뒤에 `||` 가 **없는** `!('k' in d)` — 진짜 「없어야」다
+                #     ㄴ. `(!('k' in d) || <같은 키의 못 박음>)` — 그 못 박음까지 본다
+                #   `||` 뒤에 아무 못 박음이 없으면 둘 다 안 맞아 운다.
+                ABSENT_ALONE,
+                ABSENT_OR_PINNED,
+                ABSENT_OR_ADMIN,
                 r"\.data\." + ek + r"\s+" + TYPE_PINNED.pattern,
                 r"\[\s*'" + ek + r"'\s*\]\s+" + TYPE_PINNED.pattern,
             ]
