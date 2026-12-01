@@ -110,13 +110,21 @@ batched() {  # batched <이름> <스크립트> <추가인자...>
 
 run "좁은 폭"        python3 -I scripts/check_narrow_width.py --base "http://127.0.0.1:$PORT" --widths 322,360,390
 run "초점 고리"      python3 -I scripts/check_focus_visible.py
-run "XSS 출력"       python3 -I scripts/check_xss_output.py
-run "검색 오버레이"   python3 -I scripts/check_search_overlay.py
+# ★★ A-774(2026-12-01) — **BC_PORT 가 일부 검사에만 먹었다.** 이 셋은 base URL 을
+#   `sys.argv[1]` 로 받는데 실행기가 **안 넘겨 줬다.** 기본값이 8321 이라 포트를
+#   바꾸지 않는 동안은 멀쩡했고, `BC_PORT=8322` 로 돌리자 셋이 모두
+#   `ERR_CONNECTION_REFUSED` 로 **잰 것 0개**가 됐다.
+#   ☆ 다행히 세 검사 모두 「센 것이 없으면 통과가 아니다」(A-433·A-443)를 갖고 있어
+#     **조용히 통과하지 않고 크게 울었다.** 그 울타리가 없었으면 포트를 바꾼 날부터
+#     세 검사가 **아무것도 재지 않으면서 통과**했을 것이다.
+#   ☆☆ 쓰기 예시(머리글)에 BC_PORT 를 적어 두었으니, 넘기지 않는 것은 덫이다.
+run "XSS 출력"       python3 -I scripts/check_xss_output.py "http://127.0.0.1:$PORT"
+run "검색 오버레이"   python3 -I scripts/check_search_overlay.py "http://127.0.0.1:$PORT"
 run "확대 넘침"      python3 -I scripts/check_zoom_reflow.py "http://127.0.0.1:$PORT"
 run "확대 자체시험"   python3 -I scripts/test_zoom_reflow.py
 run "인쇄 대비"      python3 -I scripts/check_print_contrast.py "http://127.0.0.1:$PORT"
 run "어두운 배경"     python3 -I scripts/check-dark-contrast.py .
-run "배지 그늘"      python3 -I scripts/check_badge_shadow.py
+run "배지 그늘"      python3 -I scripts/check_badge_shadow.py "http://127.0.0.1:$PORT"
 run "배지 자체시험"   python3 -I scripts/test_badge_shadow.py
 batched "인쇄 사진위글" scripts/check-print-over-image.py "http://127.0.0.1:$PORT"
 batched "인쇄 백지"    scripts/check-print-hidden-content.py "http://127.0.0.1:$PORT"

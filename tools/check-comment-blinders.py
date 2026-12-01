@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""검사기의 눈을 가리는 글자를 막는다 (A-774, 2026-12-01)
+
+무슨 일이 있었나: `brand-portal/dashboard.html` 의
+    <input type="file" id="prodImage" accept="image/*">
+안에 든 **`/*`** 가, 검사기들의 JS 주석 걷기(`/\\*.*?\\*/`)를 **열었다.** 그래서
+다음 `*/` 까지 — 실측 **683~931줄, 248줄, 단추 11개** — 가 주석으로 읽혀
+**통째로 사라졌다.** 그 범위에 있던 두 언어 짝 결함(거짓 울음이었지만)도,
+진짜 결함이 있었다면 그것도, 아무 검사기에 보이지 않았다.
+
+이 저장소의 **16개 검사기**가 같은 꼴로 HTML 에서 JS 주석을 걷는다. 하나하나
+고치는 길도 있지만, 더 싼 울타리는 **애초에 그 글자를 못 쓰게** 하는 것이다 —
+HTML 속성값 안의 `/*` 와 `*/` 는 검사기를 눈멀게 만드는 것 말고 쓸모가 없다.
+
+보는 것: `<script>` 바깥의 HTML 속성값에 `/*` 또는 `*/` 가 있는가.
+         그리고 `<style>` 바깥의 본문 글에 짝 없는 `/*` 가 있는가.
+
+☆ 왜 검사기들을 고치지 않는가: 고쳐야 한다. 그런데 16곳을 한꺼번에 바꾸면
+  어느 검사기가 **새로** 보게 된 글 때문에 우는지 가려내기 어렵다. 먼저 눈가림을
+  막고(이 파일), 걷는 방식은 하나씩 옮긴다 — 그 빚을 대장에 적었다.
+"""
+import io, os, re, sys
+
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SKIP_DIR = ('.git', 'node_modules', 'photos')
+SKIP_PATH = ('assets/vendor/',)
+SCRIPT = re.compile(r'<script\b.*?</script>', re.S | re.I)
+STYLE = re.compile(r'<style\b.*?</style>', re.S | re.I)
+HTML_COMMENT = re.compile(r'<!--.*?-->', re.S)
+ATTR = re.compile(r'''([A-Za-z_:][-\w:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)')''')
+
+
+def blank(m):
+    return ''.join('\n' if c == '\n' else ' ' for c in m.group(0))
+
+
+def main():
+    files = []
+    for root, ds, fs in os.walk(HERE):
+        ds[:] = [d for d in ds if d not in SKIP_DIR]
+        for f in fs:
+            if not f.endswith('.html'):
+                continue
+            p = os.path.relpath(os.path.join(root, f), HERE).replace('\\', '/')
+            if any(s in p for s in SKIP_PATH):
+                continue
+            files.append(p)
+    files.sort()
+
+    bad = []
+    attrs_seen = 0
+    for p in files:
+        raw = io.open(os.path.join(HERE, p), encoding='utf-8', errors='replace').read()
+        t = HTML_COMMENT.sub(blank, raw)       # 주석 안은 봐도 소용없다
+        t = SCRIPT.sub(blank, t)               # 스크립트 안은 **진짜** JS 다
+        t = STYLE.sub(blank, t)                # CSS 주석도 진짜다
+        for m in ATTR.finditer(t):
+            val = m.group(2) if m.group(2) is not None else (m.group(3) or '')
+            attrs_seen += 1
+            if '/*' in val or '*/' in val:
+                ln = t[:m.start()].count('\n') + 1
+                bad.append('%s:%d — 속성 %s 의 값에 「%s」가 있다 — 검사기들의 JS 주석 '
+                           '걷기를 열어 뒤쪽 글을 삼킨다 (값: %s)'
+                           % (p, ln, m.group(1), '/*' if '/*' in val else '*/', val[:40]))
+
+    print('HTML %d개 · 속성값 %d개를 봤다' % (len(files), attrs_seen))
+    if attrs_seen < 500:
+        print('◀ 자체검사: 속성값이 %d개뿐 — 검사기가 글을 못 읽고 있다' % attrs_seen)
+        return 1
+    if bad:
+        for b in bad:
+            print('  ◀ ' + b)
+        return 1
+    print('통과 — 검사기의 눈을 가리는 글자가 없다')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

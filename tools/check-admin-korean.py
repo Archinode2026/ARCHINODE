@@ -160,7 +160,17 @@ ENGLISH_OK = {
 
 # 글이 아닌 것들 — 번역 대상이 아니다
 NOT_TEXT = re.compile(r'\$\{|@[A-Za-z0-9.-]+\.[A-Za-z]{2,}|^https?://')
-BTN_TEXT = re.compile(r'>\s*(' + '|'.join(ACT_WORDS) + r')\s*</(?:button|a)>')
+# ★★ A-774(2026-12-01) — 이 꼴은 **두 언어 짝이 있는 단추도 잡았다.** 아래 두
+#   훑기는 `if 'data-ko' in attrs: continue` 로 걸러 내는데 이 하나만 안 걸렀다.
+#   `<button data-en="Cancel" data-ko="취소">Cancel</button>` 는 lang.js 가 글자를
+#   바꿔 주므로 멀쩡하다(포털의 규약이다 — 어드민 말광과 다르다).
+#   ☆ 왜 여태 몰랐나: 그 단추들이 있는 **248줄(683~931)이 검사기 눈에서 숨어
+#     있었다.** `accept="image/*"` 안의 `/*` 가 `strip()` 의 JS 주석 걷기를 열어
+#     다음 `*/` 까지 삼켰다(브랜드 포털의 제품 폼 전체 + 단추 11개). A-774 가
+#     `accept` 를 좁히자 범위가 드러나고 이 거짓 울음이 처음 보였다.
+#     그래서 열린 태그를 함께 보고 `data-ko` 가 있으면 넘긴다.
+BTN_TEXT = re.compile(r'<(?:button|a)\b([^>]*)>\s*('
+                      + '|'.join(ACT_WORDS) + r')\s*</(?:button|a)>')
 
 # 저장값을 그대로 찍는 자리
 RAW_STATUS = [
@@ -232,9 +242,11 @@ def main():
         seen += 1
 
         for m in BTN_TEXT.finditer(s):
+            if 'data-ko' in m.group(1):
+                continue                 # A-774: lang.js 가 바꿔 준다
             line = s[:m.start()].count('\n') + 1
             problems.append('%s:%d — 단추 글자가 영문 그대로다 「%s」. '
-                            'admActText()/admActAttr() 를 지나게 하라' % (rel, line, m.group(1)))
+                            'admActText()/admActAttr() 를 지나게 하라' % (rel, line, m.group(2)))
         # 한 줄에 두 꼴이 겹쳐 잡히면(class 속성과 글자) **한 번만** 말한다.
         # 같은 결함을 두 번 말하는 검사기는 사람을 대충 보게 만든다.
         hit_lines = set()
