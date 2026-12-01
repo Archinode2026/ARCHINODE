@@ -335,11 +335,24 @@ def main():
     #   ★ 처음엔 「전부 loading-watchdog.js 에 있다」고 가정했다가
     #     `window.archinodeLang`(lang.js 가 세운다)에서 거짓failure 가 났다.
     #     세우는 자리는 **저장소 전체에서** 찾는다.
+    # ★★ B71 대비(청동 71차가 의심한 자리) — **되돌림은 「세우는 자리」가 아니다.**
+    #   A-778 이 세 쪽 머리에 `window.X = window.X || function(){…}` 네 줄을
+    #   넣었다(파수꾼을 못 받아도 조용해지지 않게). 그런데 그것을 정의로 세면
+    #   그 쪽이 **자기 자신을 세우는 파일**이 되어, 아래 「부르는데 세우는 파일을
+    #   읽지 않는다」가 **영영 안 운다** — A-770 이 세운 보증이 무력해진다.
+    #   (실측: 지금은 `archinodeLoadingFailed` 가 되돌림에 없어서 **우연히**
+    #    울었다. 우연에 기대면 안 된다.)
+    #   ☆ 그래서 `X = X || …` 꼴은 건너뛴다. 되돌림은 진짜가 없을 때를 위한
+    #     것이고, 진짜가 어디 있는지는 여전히 물어야 한다.
     DEF = re.compile(r'window\.(archinode\w+)\s*=\s*(?!=)')
+    FALLBACK = re.compile(r'window\.(archinode\w+)\s*=\s*window\.\1\s*\|\|')
     defined_in = {}
     for q in files:
         t = io.open(q, encoding='utf-8', errors='replace').read()
+        fb = set(m2.group(1) for m2 in FALLBACK.finditer(t))
         for mm in DEF.finditer(t):
+            if mm.group(1) in fb and FALLBACK.match(t, mm.start()):
+                continue                 # 되돌림 — 세우는 자리가 아니다
             defined_in.setdefault(mm.group(1), set()).add(q)
 
     called = {}

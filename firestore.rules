@@ -426,7 +426,7 @@ service cloud.firestore {
        ② 어드민이 콘솔에서 손으로 만든 브랜드.
 
        ☆ 막는 방법은 A-742 와 같은 꼴이다 — **키를 걷지 않고 값을 못박는다**
-         (걷으면 신청서가 깨진다). 신청서(:936-941)는 `true` 와
+         (걷으면 신청서가 깨진다). 신청서(`list-your-brand.html` 의 `internal/contact` 쓰기)는 `true` 와
          `serverTimestamp()` 를 쓰므로, 있으면 `true` 이고 `request.time` 이어야
          한다고 요구해도 그대로 지나간다. 없으면 통과 — 포털이 연락처 넷만
          `{merge:true}` 로 처음 쓸 때가 그 길이다(문서가 없으면 그 쓰기는
@@ -452,7 +452,7 @@ service cloud.firestore {
              `privacyConsent: true` 를 **날짜 없이**, 또는 `privacyConsentAt` 을
              **깃발 없이** 쓸 수 있었다. 「언제·무엇에 동의했나」의 절반만 남은
              기록은 근거로 쓸 수 없다. 둘은 **함께 있거나 함께 없어야** 한다.
-             신청서(:936-941)는 늘 넷을 함께 쓰고, 포털의 네 칸 merge 는 하나도
+             신청서(`list-your-brand.html`)는 늘 넷을 함께 쓰고, 포털의 네 칸 merge 는 하나도
              쓰지 않으므로 두 정상 경로 모두 지나간다. */
           && (('agreedVendorTerms' in request.resource.data)
               == ('agreedVendorTermsAt' in request.resource.data))
