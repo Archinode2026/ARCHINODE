@@ -32,8 +32,11 @@ function fpToDate(v) {
         if (typeof v === 'object' && typeof v.seconds === 'number') {
             var d1 = new Date(v.seconds * 1000); return isNaN(d1.getTime()) ? null : d1;
         }
-        if (typeof v === 'string' || typeof v === 'number') {
+        if (typeof v === 'number') {
             var d2 = new Date(v); return isNaN(d2.getTime()) ? null : d2;
+        }
+        if (typeof v === 'string') {
+            var d3 = new Date(fpAnchorTz(v)); return isNaN(d3.getTime()) ? null : d3;
         }
     } catch (e) { return null; }
     return null;
@@ -57,6 +60,46 @@ function fpToDate(v) {
    ☆☆☆ 서울은 서머타임이 없어 고정 오프셋으로 맞다. 서머타임이 있는 지역을
      기준으로 삼으려면 고정 분값으로는 안 되고 `Intl.DateTimeFormat` 이 필요하다. */
 var FP_TZ_MIN = 9 * 60;   /* Asia/Seoul (UTC+09:00, 서머타임 없음) */
+
+/* ★ B68-11(브론즈 68차, 2026-12-01) — **시간대 없는 글자는 보는 사람의
+     시간대로 읽힌다.** B67-1 이 계산을 서울로 못 박았지만, `fpToDate` 가 글자를
+     받는 길은 그대로 `new Date(v)` 였다. 자바스크립트는 그 글자를 꼴에 따라
+     **다르게** 읽는다:
+       '2026-11-30'            → UTC 자정
+       '2026-11-30T00:00:00'   → **보는 사람의** 자정
+       '2026/11/30'            → **보는 사람의** 자정
+     그래서 같은 글자가 서울과 로마에서 다른 날이 됐다. 지금 저장소에서 이 길로
+     글자를 넣는 자리는 **없다**(Firestore 는 Timestamp 를 주고, 어드민의
+     `paidUntil` 은 제 손으로 '+09:00' 을 붙인다) — 그러나 B67-1 도 「아무도
+     안 쓰는 길」이 아니었다. 비어 있는 동안 막는 것이 싸다.
+   ☆ 오프셋 글자는 **`FP_TZ_MIN` 에서 만든다.** '+09:00' 을 손으로 적으면
+     상수를 고칠 때 이 자리가 남아 **사본이 갈린다** — 이 저장소가 거듭 밟은 돌이다.
+   ☆☆ 이미 시간대를 달고 있는 글자('...Z', '...+09:00')는 건드리지 않는다. */
+function fpTzOffsetText() {
+    var m = FP_TZ_MIN;
+    var sign = m < 0 ? '-' : '+';
+    var a = Math.abs(m);
+    var hh = Math.floor(a / 60), mm = a % 60;
+    return sign + (hh < 10 ? '0' : '') + hh + ':' + (mm < 10 ? '0' : '') + mm;
+}
+
+function fpAnchorTz(sv) {
+    var t = String(sv).trim();
+    if (!t) return t;
+    /* 이미 시간대가 붙어 있나 — 'Z' 또는 날짜/시각 뒤의 ±HH:MM
+       ★ 솔직히: 이 줄은 **아래 정규식이 닻(^…$)으로 걸려 있어 쓸모가 겹친다.**
+         '…+09:00' 이나 '…Z' 는 아래 꼴에 애초에 안 걸려 그대로 돌아간다.
+         떼어 보는 깨뜨리기가 **조용했고**, 시험으로 가릴 방법이 없다(닻 때문에
+         둘을 구별하는 입력이 존재하지 않는다). 그래서 「시험이 지킨다」고 적지
+         않는다 — 뜻을 밝히는 띠로만 둔다. 아래 꼴을 넓히는 날 이 줄이 일한다. */
+    if (/(?:Z|[+-]\d{2}:?\d{2})$/i.test(t)) return t;
+    var m = t.match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})(?:[T ](\d{1,2}):(\d{2})(?::(\d{2}))?)?$/);
+    if (!m) return t;                       /* 모르는 꼴은 그대로 둔다 */
+    var p2 = function (x) { x = String(x); return x.length < 2 ? '0' + x : x; };
+    return m[1] + '-' + p2(m[2]) + '-' + p2(m[3]) + 'T'
+         + p2(m[4] || 0) + ':' + p2(m[5] || 0) + ':' + p2(m[6] || 0)
+         + fpTzOffsetText();
+}
 
 /* 어떤 순간이든 **서울에서 그 날 0시**를 가리키는 「날 표식」으로 바꾼다.
    표식은 UTC 자정이므로 읽을 때 `getUTC*` 를 쓴다. 시·분을 버리므로
@@ -271,6 +314,7 @@ if (typeof module !== 'undefined' && module.exports) {
         FP_PRICE: FP_PRICE, FP_PRICE_KO: FP_PRICE_KO,
         FP_TZ_MIN: FP_TZ_MIN,
         fpToDate: fpToDate, fpDay: fpDay, fpFreeUntil: fpFreeUntil, fpStatus: fpStatus,
+        fpAnchorTz: fpAnchorTz, fpTzOffsetText: fpTzOffsetText,   /* B68-11 */
         fpDateText: fpDateText, fpLabel: fpLabel, fpLabelFor: fpLabelFor,
         fpDayDiff: fpDayDiff, fpBilling: fpBilling, fpBillingLabel: fpBillingLabel
     };

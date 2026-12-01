@@ -1050,7 +1050,10 @@ async function viewBrand(docId) {
          아직 아무 일도 없는 줄이라 상세를 길게만 만든다. 승인되면 바로 보인다. */
     if (b.status === 'approved') {
     try {
-        const fpSt = fpStatus(b.approvedAt, new Date());
+        /* A-771(청동 68의 B68-12): `const fpSt = fpStatus(...)` 가 여기 있었는데
+           **아무도 쓰지 않았다**(전수: 이 파일에서 fpSt 는 그 한 줄뿐). 아래
+           색·글자는 전부 `fpL` 에서 나온다. 읽는 사람에게 「무료 상태를 두 번
+           계산한다」는 거짓 신호만 줬다. */
         const fpL  = fpLabelFor(b.status, b.approvedAt, new Date());
         const fpColor = (fpL.state === 'expired' || fpL.state === 'unknown') ? '#991b1b'
                       : (fpL.state === 'active' ? '#065f46' : '#5d564c');

@@ -1205,7 +1205,10 @@ function populateDashboard() {
             if (typeof fpBillingLabel === 'function') {
                 var bl = fpBillingLabel(brandData, new Date());
                 if (bl.state === 'free-notice' || bl.state === 'paid-notice' || bl.state === 'due') {
-                    var blEn = bl.en + (brandData.paymentLink ? '' : '')
+                    /* A-771(청동 68의 B68-12): 여기 `(brandData.paymentLink ? '' : '')`
+                       가 있었다 — **양쪽 가지가 모두 빈 글자**라 아무 일도 하지
+                       않았다. 결제 링크는 아래 :1219 에서 따로 그린다. */
+                    var blEn = bl.en
                              + ' — your page stays online; write to office@archinode.org to arrange payment.';
                     var blKo = bl.ko + ' — 브랜드 페이지는 그대로 공개됩니다. 결제는 office@archinode.org 로 문의해 주세요.';
                     var blHost = document.createElement('p');
