@@ -447,7 +447,17 @@ service cloud.firestore {
           && (!('privacyConsentAt' in request.resource.data)
               || request.resource.data.privacyConsentAt == request.time)
           && (!('createdAt' in request.resource.data)
-              || request.resource.data.createdAt == request.time);
+              || request.resource.data.createdAt == request.time)
+          /* ★ B69-11①(청동 69차): 위 다섯만으로는 **짝이 안 맞는 기록**이 통과했다 —
+             `privacyConsent: true` 를 **날짜 없이**, 또는 `privacyConsentAt` 을
+             **깃발 없이** 쓸 수 있었다. 「언제·무엇에 동의했나」의 절반만 남은
+             기록은 근거로 쓸 수 없다. 둘은 **함께 있거나 함께 없어야** 한다.
+             신청서(:936-941)는 늘 넷을 함께 쓰고, 포털의 네 칸 merge 는 하나도
+             쓰지 않으므로 두 정상 경로 모두 지나간다. */
+          && (('agreedVendorTerms' in request.resource.data)
+              == ('agreedVendorTermsAt' in request.resource.data))
+          && (('privacyConsent' in request.resource.data)
+              == ('privacyConsentAt' in request.resource.data));
     }
     match /brands/{brandId}/internal/contact {
       allow read: if isAdmin() || (isSignedIn() && request.auth.uid == brandId);

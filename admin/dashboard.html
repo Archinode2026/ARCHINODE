@@ -1276,8 +1276,19 @@ function bindBillingBar(b, docId) {
         var upd = { plan: plan || null, paymentLink: link || null };
         if (dateStr) {
             /* B67-1: **서울 자정**으로 못 박는다. `'T00:00:00'` 만 붙이면 브라우저
-               시간대의 자정이 되어, 어드민이 해외에서 열면 하루 밀린다. */
-            var d = new Date(dateStr + 'T00:00:00+09:00');
+               시간대의 자정이 되어, 어드민이 해외에서 열면 하루 밀린다.
+               ★ B69-8(청동 69차): 여기 `'+09:00'` 이 **손글씨**로 박혀 있었다.
+                 A-771 이 바로 그것을 금지하는 규칙을 적고(「오프셋 글자는
+                 FP_TZ_MIN 에서 만든다 — 손으로 적으면 상수를 고칠 때 이 자리가
+                 남아 사본이 갈린다」) `fpTzOffsetText()` 를 만들었는데, **같은
+                 커밋에서 이 파일을 건드리면서도** 이 줄은 남겼다.
+                 `dateStr` 은 <input type=date> 의 'YYYY-MM-DD' 이므로
+                 `fpToDate(dateStr)` 가 이제 **완전히 같은 값**을 낸다. */
+            var d = (typeof fpToDate === 'function')
+                  ? fpToDate(dateStr)
+                  : new Date(dateStr + 'T00:00:00' +
+                             (typeof fpTzOffsetText === 'function' ? fpTzOffsetText() : '+09:00'));
+            if (!d) { showToast(t('Check the date.', '날짜를 확인해 주세요.'), 'error'); return; }
             if (isNaN(d.getTime())) { showToast(t('Check the date.', '날짜를 확인해 주세요.'), 'error'); return; }
             upd.paidUntil = firebase.firestore.Timestamp.fromDate(d);
         } else {
@@ -1683,9 +1694,8 @@ async function updateDoc(collection, docId, status, reason, skipConfirm) {
          시간 제한을 걸어야 실패 갈래를 탄다. */
     if (window.archinodeSaveClear) window.archinodeSaveClear();   // B69-3
     try {
-        await (window.archinodeWithTimeout
-            ? window.archinodeWithTimeout(db.collection(collection).doc(docId).update(updates))
-            : db.collection(collection).doc(docId).update(updates));
+        await window.archinodeWithTimeout(
+            db.collection(collection).doc(docId).update(updates));
     } catch (err) {
         if (window.archinodeSaveFailed) window.archinodeSaveFailed(err, '심사 상태 저장');
         else showToast('저장하지 못했습니다 — 다시 시도해 주세요.', 'warn');

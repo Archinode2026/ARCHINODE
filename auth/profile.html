@@ -607,7 +607,7 @@ document.getElementById('profileForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     if (window.archinodeSaveClear) window.archinodeSaveClear();   // A-770
     try {
-        await (window.archinodeWithTimeout || function (p) { return p; })(   /* B69-4 */
+        await window.archinodeWithTimeout(   /* B69-4 */
         db.collection('users').doc(currentUser.uid).update({
             displayName: document.getElementById('editName').value.trim(),
             company: document.getElementById('editCompany').value.trim(),

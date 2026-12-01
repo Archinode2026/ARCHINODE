@@ -47,10 +47,51 @@ BUILTIN = {
 
 
 def strip_comments(t):
-    """줄 수를 지키며 주석을 걷는다 (A-492·A-756)."""
-    t = re.sub(r'/\*.*?\*/', lambda m: '\n' * m.group(0).count('\n'), t, flags=re.S)
-    t = re.sub(r'//[^\n]*', '', t)
-    return re.sub(r"'[^'\n]*'|\"[^\"\n]*\"", lambda m: ' ' * len(m.group(0)), t)
+    """주석과 문자열을 **한 번의 훑기로** 같은 길이의 공백으로 바꾼다.
+
+    ★ B69-10(청동 69차): 처음에는 ㄱ) 블록 주석 ㄴ) 줄 주석 ㄷ) 문자열 순서로
+      따로 걷었다. 그러면 **문자열 안의 `//` 가 주석으로 읽혀** 그 줄의 나머지가
+      지워진다 — 닫는 `}` 나 `;` 가 함께 지워지면 「균형 어긋남」·「allow 가 ; 로
+      끝나지 않는다」로 **거짓failure** 가 난다. 지금 두 규칙 파일에 `//` 를 담은
+      문자열은 0개라 잠복이었다. 같은 저장소의 `check-silent-write.py` 가 이미
+      한 번 훑기로 옳게 처리하고 있었다(A-756 의 교훈이 그쪽에만 적용됐다).
+    """
+    out = list(t)
+    i, n = 0, len(t)
+    while i < n:
+        c = t[i]
+        if c == '/' and i + 1 < n and t[i + 1] == '/':
+            j = t.find('\n', i)
+            j = n if j < 0 else j
+            for k in range(i, j):
+                out[k] = ' '
+            i = j
+        elif c == '/' and i + 1 < n and t[i + 1] == '*':
+            j = t.find('*/', i + 2)
+            j = n if j < 0 else j + 2
+            for k in range(i, j):
+                if t[k] != '\n':
+                    out[k] = ' '
+            i = j
+        elif c in '"\'':
+            q, j = c, i + 1
+            while j < n:
+                if t[j] == '\\':
+                    j += 2
+                    continue
+                if t[j] == q:
+                    j += 1
+                    break
+                if t[j] == '\n':
+                    break
+                j += 1
+            for k in range(i, min(j, n)):
+                if t[k] != '\n':
+                    out[k] = ' '
+            i = min(j, n)
+        else:
+            i += 1
+    return ''.join(out)
 
 
 def scopes(t):

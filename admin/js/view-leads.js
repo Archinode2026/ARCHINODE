@@ -110,8 +110,46 @@ function lead_toDate(v) {
         var d1 = new Date(v.seconds * 1000);
         return isNaN(d1.getTime()) ? null : d1;
     }
+    /* ★ B69-7(청동 69차): A-771 이 `fpToDate` 의 글자 길에 `fpAnchorTz` 를 넣었는데
+       **이 사본은 맨 `new Date(v)` 로 남았다.** 그래서 시간대 없는 날짜·시각
+       글자에서 두 가지가 갈렸다(TZ=UTC 실측: '2026-11-30T15:00:00' → 사본 12-01 ·
+       실제 11-30). B68-8 이 「두 구현을 맞춰 본다」를 세워 둔 바로 그 자리를
+       **한 커밋 만에** 뚫었고 조용했다 — 시험 사례에 그 꼴이 없었기 때문이다.
+       ☆ 실려 있으면 정본을 쓴다. 없을 때만 같은 계산을 여기서 한다. */
+    if (typeof v === 'string') {
+        var da = new Date(lead_anchorTz(v));
+        return isNaN(da.getTime()) ? null : da;
+    }
     var d = new Date(v);
     return isNaN(d.getTime()) ? null : d;
+}
+
+/* ★ B69-7(청동 69차) — **사본이 갈렸다.** A-771 이 `fpToDate` 의 글자 길에
+   `fpAnchorTz` 를 넣었는데 이 파일의 사본은 맨 `new Date(v)` 로 남았다. 그래서
+   시간대 없는 날짜·시각 글자에서 두 가지가 달라졌다(TZ=UTC 실측:
+   '2026-11-30T15:00:00' → 사본 12-01 · 정본 11-30). **B68-8 이 「두 구현을 맞춰
+   본다」를 세워 둔 바로 그 자리를 한 커밋 만에 뚫었고 조용했다** — 시험 사례
+   목록에 그 꼴이 없었기 때문이다.
+   ☆ 정본은 `free-period.js` 의 `fpAnchorTz` 다. 실려 있으면 그것을 쓴다.
+     이 사본이 남아 있는 까닭은 위 `lead_dayKey` 주석과 같다 — 정본을 못 받은
+     상태(사내 방화벽·광고 차단기)에서도 인박스가 날짜를 틀리게 보이지 않게.
+   ☆☆ 갈라짐을 막는 것은 **시험**이다: `tools/test-lead-reply.js` 6절이 두 구현을
+     10여 가지 입력 꼴로 맞춰 본다. 이번에 그 목록에 네 꼴을 더했다. */
+function lead_anchorTz(sv) {
+    /* `LEAD_TZ_MIN` 선언이 이 함수보다 **아래**에 있다. var 끌어올림 때문에
+       이름은 보이고, 이 함수는 글을 다 돌린 **뒤에야** 불리므로 값도 들어 있다
+       (시험 81건이 5개 시간대에서 그것을 확인한다). */
+    if (typeof fpAnchorTz === 'function') return fpAnchorTz(sv);
+    var t = String(sv).trim();
+    if (!t) return t;
+    if (/(?:Z|[+-]\d{2}:?\d{2})$/i.test(t)) return t;
+    var m = t.match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})(?:[T ](\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?)?$/);
+    if (!m) return t;
+    var p2 = function (x) { x = String(x); return x.length < 2 ? '0' + x : x; };
+    var mi = LEAD_TZ_MIN, sign = mi < 0 ? '-' : '+', a = Math.abs(mi);
+    return m[1] + '-' + p2(m[2]) + '-' + p2(m[3]) + 'T'
+         + p2(m[4] || 0) + ':' + p2(m[5] || 0) + ':' + p2(m[6] || 0)
+         + sign + p2(Math.floor(a / 60)) + ':' + p2(a % 60);
 }
 
 /* ★ A-760(B67-1 과 같은 뿌리, 2026-12-01): 어떤 순간이든 **서울에서 그 날 0시**를
@@ -548,7 +586,13 @@ function lead_canReply(it, to) {
     /* `to` 를 주면 **그 주소**를 본다 — `lead_sendReply(it, to)` 는 주소를 둘째
        인자로 받고(그리는 쪽이 `leadReplyTo` 로 미리 고른다), 안 주면 리드의 주소를
        본다. 두 자리가 **같은 함수**를 부르게 하려면 둘 다 받아야 한다. */
-    var e = String((to === undefined || to === null || to === '') ? (it.email || '') : to).trim();
+    /* ★ B69-6(청동 69차): 처음에는 `to === ''` 도 「안 준 것」으로 보고 `it.email`
+       로 되돌아갔다. 그러면 `lead_canReply(it, '')` 가 **true** 를 내는데
+       `lead_sendReply` 는 그 뒤 `to: to` 를 메일 문서에 그대로 쓴다 — **판단한
+       주소와 보내는 주소가 다르다.** 빈 글자는 「주어졌고 쓸 수 없다」로 읽는다.
+       (지금 그 길로 닿지는 않지만, A-769 의 목적이 「한 자리로 모아 **잴 수**
+        있게」였고 그 한 자리를 홀로 재면 빈 받는이를 통과시켰다.) */
+    var e = String((to === undefined || to === null) ? (it.email || '') : to).trim();
     return e.length > 5 && e.indexOf('@') > 0;
 }
 

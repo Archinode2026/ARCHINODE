@@ -24,6 +24,17 @@
 import io, os, re, sys
 
 BASELINE = 0          # 울타리·입 없는 쓰기. 늘면 **그리고 줄면** 운다.
+# ★★ B69(청동 69차 뒤) — **센 것의 수에도 깔축을 건다.**
+#   A-772 가 다섯 자리를 `await (window.archinodeWithTimeout || function (p) { return p; })(…)`
+#   로 감쌌다. 그 되돌림 안의 **중괄호** 때문에 「await 가 앞에 붙었나」를 보는
+#   `[^;{}]` 가 끊겨, 쓰기 4곳이 **조용히 「세지 않은 쓰기」로 넘어갔다**(38 → 34).
+#   BASELINE 은 **나쁜 것의 수**만 보므로 0 을 그대로 유지하며 통과했다 — 즉
+#   검사기가 보는 범위가 줄었는데 아무도 울지 않았다. 범위 자체를 못박는다.
+#   ☆ 이것이 A-764 의 교훈(「전수는 무엇을 셌는지 말해야 한다」)의 다음 걸음이다:
+#     말하는 것만으로는 모자라고, **그 수가 변하면 울어야** 한다.
+BASELINE_COUNTED = 38   # await 가 붙은 Firestore 쓰기
+BASELINE_PAGES = 15     # 그런 쓰기가 있는 파일
+BASELINE_WATCHDOG = 3   # archinodeSaveFailed 를 catch 에서 부르는 쪽
 SKIP_DIR = ('.git', 'node_modules', 'photos')
 SKIP_PATH = ('assets/vendor/',)
 # tools/ 는 node 가 직접 돌려서 잡히지 않은 거부를 **크게** 찍고 0 아닌 값으로 죽는다.
@@ -85,8 +96,46 @@ def mask(t):
     return ''.join(out)
 
 
+# ★ B69-9(청동 69차): 처음에는 `=>` 와 `function` 두 꼴만 봤다. 그래서
+#   **ES6 메서드 축약**(`async inner(){`, 클래스 메서드, `get inner(){`)과
+#   **기본값 인자**(`function f(a = g()){` — `[^()]*` 가 안쪽 괄호에서 끊긴다)를
+#   함수 경계로 보지 못했다. 이 검사기의 핵심 보증이 「**같은 함수 안**의 try 를
+#   찾는다」인데 그 문법에서는 성립하지 않았다(청동이 실측으로 거짓통과를 만들었다).
+#   지금 저장소에 그 꼴은 0곳이라 BASELINE=0 은 정직했지만, 잠복은 메운다.
+#   ☆ 괄호는 깊이로 넘는다 — 정규식으로 중첩 괄호를 읽으려 하지 않는다.
 FN_END = (re.compile(r'=>\s*$'),
-          re.compile(r'\bfunction\b[\w$\s]*\([^()]*\)\s*$'))
+          re.compile(r'\bfunction\b'),                      # function … ( … ) {
+          re.compile(r'(?:^|[;{}\s,])(?:async\s+|get\s+|set\s+|\*\s*)?'
+                     r'[A-Za-z_$][\w$]*\s*\((?:[^()]|\([^()]*\))*\)\s*$'))
+
+
+def _looks_like_fn_head(head):
+    """블록을 여는 `{` 앞의 글이 **함수 머리**인가."""
+    h = head.rstrip()
+    if FN_END[0].search(h):
+        return True
+    # `) {` 꼴이면 그 괄호를 깊이로 거슬러 올라 그 앞의 이름을 본다
+    if not h.endswith(')'):
+        return False
+    d = 0
+    i = len(h)
+    while i > 0:
+        i -= 1
+        if h[i] == ')':
+            d += 1
+        elif h[i] == '(':
+            d -= 1
+            if d == 0:
+                break
+    before = h[:i].rstrip()
+    if re.search(r'\bfunction$', before):
+        return True
+    # 제어문은 함수가 아니다
+    if re.search(r'\b(if|for|while|switch|catch|with)$', before):
+        return False
+    # 메서드 축약: 이름(앞에 async/get/set/* 가 올 수 있다)
+    return bool(re.search(r'(?:^|[;{}\s,:])(?:async\s+|get\s+|set\s+|\*\s*)?'
+                          r'[A-Za-z_$][\w$]*$', before))
 
 
 def enclosing_try(m, pos):
@@ -106,7 +155,7 @@ def enclosing_try(m, pos):
             head = m[max(0, i - 200):i]
             if re.search(r'\btry\s*$', head):
                 return True, i
-            if any(r.search(head) for r in FN_END):
+            if _looks_like_fn_head(head):
                 return False, -1          # 함수 경계 — 더 오를 수 없다
     return False, -1
 
@@ -286,9 +335,14 @@ def main():
     if not called:
         print('◀ 자체검사: window.archinode* 를 부르는 자리가 하나도 없다 — 검사기 고장')
         return 1
-    if counted < 20:
-        print('◀ 자체검사: 기다리는 쓰기가 %d곳뿐 — 검사기가 글을 못 읽고 있다' % counted)
-        return 1
+    for got, want, what in ((counted, BASELINE_COUNTED, 'await 가 붙은 쓰기'),
+                            (len(pages_that_write), BASELINE_PAGES, '쓰는 파일'),
+                            (len(needs_watchdog), BASELINE_WATCHDOG, '파수꾼 부르는 쪽')):
+        if got != want:
+            print('◀ 자체검사: %s 가 %d — 기준은 %d. 늘었으면 기준을 올리고, '
+                  '줄었으면 **왜 검사기 눈에서 빠졌는지** 먼저 보라'
+                  % (what, got, want))
+            return 1
     n = len(bad) + len(nowatch)
     if n != BASELINE:
         print('◀ 조용한 쓰기 %d곳 — 기준은 %d' % (n, BASELINE))
