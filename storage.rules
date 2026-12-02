@@ -93,6 +93,23 @@ service firebase.storage {
       allow delete: if isOwner(uid) || isAdmin();
     }
 
+    /* ── 브랜드 로고 (brand-portal/dashboard.html) ──
+       A-807(2026-12-02): 포털에 `logoUrl` **칸은 있었지만 URL 을 붙여넣는 칸**이라
+       아무도 안 채웠다 — 라이브 브랜드 문서에 그 필드가 **아예 없었다**. 그래서
+       공유 미리보기에 공용 그림만 떴고, 브랜드 쪽의 히어로 자리도 비었다.
+       파일을 올리는 자리를 만들면서 그 경로를 연다.
+       ☆ `products/{uid}` 와 **같은 꼴**이다: 공개 읽기(브랜드 쪽과 og:image 가
+         이 주소를 그대로 쓴다) · 주인만 이미지 업로드 · 5MB 상한.
+       ☆☆ 제품 사진 경로를 돌려쓰지 않았다 — 로고는 제품이 아니고, 경로가
+         뜻과 어긋나면 나중에 읽는 사람이 틀린 가정을 한다.
+       ★ 이 파일은 git push 로 올라가지 않는다. **따로 게시해야 효력이 생긴다** —
+         `firebase deploy --only storage --project archinode-8ab04` */
+    match /brands/{uid}/{allPaths=**} {
+      allow read: if true;
+      allow create, update: if (isOwner(uid) && isImage() && underImageLimit()) || isAdmin();
+      allow delete: if isOwner(uid) || isAdmin();
+    }
+
     // ── 제품 사진 (brand-portal/dashboard.html) ──
     match /products/{uid}/{allPaths=**} {
       allow read: if true;

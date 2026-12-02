@@ -36,13 +36,16 @@ SKIP_PATH = ('assets/vendor/',)
 # 두 쪽 깔축 — 늘어도 줄어도 본다(check-bottom-overlays.py 와 같은 규칙).
 #   줄었으면 **검사기의 눈이 좁아진 것**이 아닌지 먼저 보라. 정당하게 줄었으면
 #   기준을 그 수로 내리고 **왜 줄었는지 한 줄로 적어** 두라.
-BASELINE_LOCKS = 42      # `X.disabled = true` 자리 수
+# ★ A-807(2026-12-02): 42 → 43 · try 28 → 29. 브랜드 로고 업로드 단추 하나가
+#   늘었다. 그 자리는 `finally { restoreLogoBtn(); }` 로 규약을 지킨다(검사기가
+#   발견 0 을 찍었다 — 깔축만 울었다).
+BASELINE_LOCKS = 43      # `X.disabled = true` 자리 수
 # ★ 청동 74차: **22 → 28.** 자[尺]를 「잠근 자리에서 600자」에서 **「잠근 자리를
 #   품은 가장 안쪽 블록 안」**으로 바꿨다(위 설명). 글자 거리로 재던 동안 여덟
 #   자리가 울타리 밖에 있었다 — 그중 여섯이 들어왔다(나머지 둘은 블록이 달랐다).
 #   들어온 자리들을 하나씩 봐서 **실제 한 건**(admin/dashboard.html 의
 #   importReviewSeed, B74-5)을 찾았고 나머지는 규약을 지키고 있었다.
-BASELINE_TRY = 28        # 잠근 자리를 품은 블록 안에서 본 try 구문 수
+BASELINE_TRY = 29        # 잠근 자리를 품은 블록 안에서 본 try 구문 수
 
 LOCK = re.compile(r'\b([A-Za-z_$][\w$]*)\s*\.\s*disabled\s*=\s*true\b')
 RETURN = re.compile(r'\breturn\b')

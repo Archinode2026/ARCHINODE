@@ -34,7 +34,10 @@ BASELINE = 0          # 울타리·입 없는 쓰기. 늘면 **그리고 줄면*
 #   검사기가 보는 범위가 줄었는데 아무도 울지 않았다. 범위 자체를 못박는다.
 #   ☆ 이것이 A-764 의 교훈(「전수는 무엇을 셌는지 말해야 한다」)의 다음 걸음이다:
 #     말하는 것만으로는 모자라고, **그 수가 변하면 울어야** 한다.
-BASELINE_COUNTED = 41   # await 가 붙은 Firestore 쓰기
+# ★ A-807(2026-12-02): 41 → 42. 브랜드 로고 업로드가 `brands/{uid}` 에
+#   `logoUrl` 한 칸을 쓰는 **정당한 새 쓰기** 하나다. 시간 제한·신원 두 번
+#   확인·finally 되돌리기·실패 시 파일 치우기를 전부 갖췄다.
+BASELINE_COUNTED = 42   # await 가 붙은 Firestore 쓰기
 BASELINE_NOT_COUNTED = 34   # 기다리지 않는 쓰기(.then 꼴 등) — B70-6
 BASELINE_PAGES = 15     # 그런 쓰기가 있는 파일
 BASELINE_WATCHDOG = 3   # archinodeSaveFailed 를 catch 에서 부르는 **쪽**(자리가 아니라 파일)

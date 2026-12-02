@@ -485,6 +485,20 @@ h1, h2, .section-card h2 {
                 <div class="field">
                     <label for="editLogoUrl" data-en="Logo Image URL" data-ko="로고 이미지 URL">Logo Image URL</label>
                     <input type="url" id="editLogoUrl" placeholder="https://yourbrand.com/logo.png" maxlength="1500">
+                    <!-- ★★ A-807(2026-12-02): 위 칸은 **URL 을 붙여넣는 칸**이다. 그래서
+                         브랜드가 로고를 어딘가에 직접 올려 두고 주소를 적어야 했고,
+                         아무도 안 채웠다(라이브 브랜드 문서에 logoUrl 필드가 아예
+                         없었다). 공유 미리보기와 브랜드 쪽 히어로가 그 때문에 비었다.
+                         ☆ 올리면 주소가 위 칸에 **자동으로** 들어가고 **바로 저장**된다
+                           — 올려 놓고 저장을 안 눌러 파일만 남는 길을 없앤다.
+                         ☆☆ 자기 서버에 로고가 있는 브랜드는 위 칸을 그대로 쓰면 된다. -->
+                    <div style="margin-top:8px; display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+                        <input type="file" id="editLogoFile" accept="image/jpeg,image/png,image/webp">
+                        <button type="button" class="btn btn-secondary" id="uploadLogoBtn"><i class="fas fa-upload"></i> <span data-en="Upload logo" data-ko="로고 올리기">Upload logo</span></button>
+                        <span id="logoUploadMsg" role="status" aria-live="polite" aria-atomic="true" style="display:none; font-size:0.85rem;"></span>
+                    </div>
+                    <img id="logoPreview" alt="" style="display:none; margin-top:10px; max-height:72px; max-width:220px; object-fit:contain;">
+                    <p style="margin:6px 0 0; font-size:0.8rem; color:#6b6257;" data-en="JPG, PNG or WebP, under 5MB. A square or wide logo on a plain background works best." data-ko="JPG · PNG · WebP, 5MB 미만. 정사각형이나 가로로 긴 로고에 배경이 단순한 것이 가장 잘 나옵니다.">JPG, PNG or WebP, under 5MB. A square or wide logo on a plain background works best.</p>
                 </div>
                 <div class="field">
                     <label for="editHeroImage" data-en="Hero / Banner Image URL" data-ko="히어로 · 배너 이미지 URL">Hero / Banner Image URL</label>
@@ -1363,6 +1377,7 @@ function populateDashboard() {
     document.getElementById('editFounded').value = brandData.founded || '';
     document.getElementById('editHeadquarters').value = brandData.headquarters || '';
     document.getElementById('editLogoUrl').value = bpFixUrl(brandData.logoUrl);   // A-439
+    bpLogoPreview(bpFixUrl(brandData.logoUrl));   // A-807
     document.getElementById('editHeroImage').value = bpFixUrl(brandData.heroImage);   // A-439
     document.getElementById('editGallery1').value = bpFixUrl(brandData.gallery1);   // A-439
     document.getElementById('editGallery2').value = bpFixUrl(brandData.gallery2);   // A-439
@@ -1732,6 +1747,130 @@ function bpFixUrl(v) {
 }
 
 // ── 브랜드 정보 저장 ──
+/* ═══ A-807(2026-12-02) — 브랜드 로고 올리기 ═══════════════════════════════
+   위 마크업의 까닭 참고. 이 저장소가 업로드에서 비싸게 배운 것들을 전부 쓴다:
+     · A-213 — 업로드는 `await` 를 여러 번 거친다. **올리기 전과 쓰기 직전** 두 번
+       신원을 본다.
+     · A-784/A-794 — 되돌리기는 **`finally` 한 군데**. `try` 안의 `return` 은
+       `catch` 를 거치지 않으므로 바깥에 두면 단추가 영구히 잠긴다.
+     · A-791 — `await` 에 **시간 제한**. 오프라인 Storage·Firestore 쓰기는 거부도
+       해결도 되지 않아(A-010) `catch` 에 영영 닿지 못한다.
+     · A-785 — 쓰기가 실패하면 **올린 파일을 치우고**, 치웠는지 **보고** 말한다.
+   ☆ 형식·크기 판정은 모듈 상수 `UP_IMG_TYPES`·`UP_IMG_MAX`·`UP_BLOCKED` 를
+     그대로 쓴다(storage.rules 의 `isImage()`·`underImageLimit()` 와 한 쌍) —
+     허용 형식을 두 군데서 정하지 않는다.
+   ★ `storage.rules` 를 **게시하지 않으면** `storage/unauthorized` 가 온다. 그때
+     무슨 일인지 알 수 있게 그 경우의 말을 따로 둔다 — 조용히 실패하지 않게. */
+function bpLogoPreview(url) {
+    const img = document.getElementById('logoPreview');
+    if (!img) return;
+    if (url && /^https?:\/\//i.test(url)) {
+        img.src = url;
+        img.style.display = 'block';
+    } else {
+        img.removeAttribute('src');
+        img.style.display = 'none';
+    }
+}
+
+function bpLogoSay(text, isErr) {
+    const el = document.getElementById('logoUploadMsg');
+    if (!el) return;
+    el.style.color = isErr ? '#c0392b' : '#15803d';
+    /* A-592: 살아 있는 영역은 글이 바뀔 때 **보이고 있어야** 읽힌다 */
+    el.style.display = 'inline';
+    el.textContent = text;
+}
+
+document.getElementById('uploadLogoBtn').addEventListener('click', async () => {
+    const ko = document.documentElement.lang !== 'en';
+    const btn = document.getElementById('uploadLogoBtn');
+    const input = document.getElementById('editLogoFile');
+    /* 파일 객체를 **지금** 잡아 둔다 — 업로드 중에 사람이 다른 파일을 고르면
+       뒤쪽이 새 파일을 집어 간다(A-472 가 제품 쪽에서 배운 것). */
+    const file = ((input && input.files) || [])[0] || null;
+
+    if (!file) {
+        bpLogoSay(ko ? '올릴 파일을 먼저 골라 주세요.' : 'Choose a file first.', true);
+        return;
+    }
+    const type = String(file.type || '').split(';')[0].trim().toLowerCase();
+    if (UP_BLOCKED.indexOf(type) !== -1 || UP_IMG_TYPES.indexOf(type) === -1) {
+        bpLogoSay(ko ? '로고는 JPG · PNG · WebP 만 올릴 수 있습니다.'
+                     : 'Logos must be JPG, PNG or WebP.', true);
+        return;
+    }
+    if (file.size >= UP_IMG_MAX) {
+        bpLogoSay(ko ? '로고는 5MB 미만이어야 합니다 (고른 파일 약 '
+                       + Math.round(file.size / (1024 * 1024)) + 'MB).'
+                     : 'Logos must be under 5MB (this one is about '
+                       + Math.round(file.size / (1024 * 1024)) + 'MB).', true);
+        return;
+    }
+
+    const btnHtml0 = btn.innerHTML;
+    const btnEn0 = btn.getAttribute('data-en');
+    const btnKo0 = btn.getAttribute('data-ko');
+    const restoreLogoBtn = function () {
+        btn.disabled = false;
+        if (btnEn0 === null) btn.removeAttribute('data-en'); else btn.setAttribute('data-en', btnEn0);
+        if (btnKo0 === null) btn.removeAttribute('data-ko'); else btn.setAttribute('data-ko', btnKo0);
+        btn.innerHTML = btnHtml0;
+        if (window.applyLangAgain) { try { window.applyLangAgain(); } catch (e9) {} }
+    };
+    btn.disabled = true;
+    window.setLangText && window.setLangText(btn, 'Uploading...', '올리는 중...');
+    bpLogoSay(ko ? '올리는 중...' : 'Uploading...', false);
+
+    let ref = null;
+    try {
+        /* A-213 첫 번째 — 올리기 **전** */
+        const id0 = bpIdentity(null);
+        if (!id0.ok) { bpLogoSay(bpIdentityMessage(id0.reason), true); return; }
+        const uid = id0.uid;
+
+        ref = storage.ref('brands/' + uid + '/logo-' + Date.now() + '_' + file.name);
+        await window.archinodeWithTimeout(ref.put(file), 180000);
+        const url = await window.archinodeWithTimeout(ref.getDownloadURL(), 30000);
+
+        /* A-213 두 번째 — 쓰기 **직전** */
+        const id1 = bpIdentity(uid);
+        if (!id1.ok) {
+            const gone = await bpCertCleanup(ref);   // A-785 — 치웠는지 보고 말한다
+            bpLogoSay(bpIdentityMessage(id1.reason) + bpCertLeftover(gone), true);
+            return;
+        }
+
+        await window.archinodeWithTimeout(
+            db.collection('brands').doc(uid).update({ logoUrl: url }));
+
+        document.getElementById('editLogoUrl').value = url;
+        if (brandData) brandData.logoUrl = url;
+        bpLogoPreview(url);
+        if (input) input.value = '';
+        bpLogoSay(ko ? '로고를 올리고 저장했습니다.' : 'Logo uploaded and saved.', false);
+    } catch (err) {
+        console.error('[로고] 업로드 실패', err);
+        const code = (err && err.code) || '';
+        if (code === 'storage/unauthorized' || code === 'permission-denied') {
+            /* ★ 이 말이 필요한 까닭: `storage.rules` 가 **게시되지 않았으면**
+               정확히 이 오류가 온다. 「다시 시도해 주세요」라고만 하면 브랜드도
+               우리도 무엇이 문제인지 모른 채 몇 번을 더 누른다. */
+            bpLogoSay(ko ? '로고를 올릴 권한이 없습니다. 로그인이 만료됐거나 저장소 설정이 아직 반영되지 않았을 수 있습니다 — office@archinode.org 로 알려 주세요.'
+                         : 'We could not upload the logo — your sign-in may have expired, or storage settings may not be live yet. Please email office@archinode.org.', true);
+        } else if (window.archinodeIsTimeout && window.archinodeIsTimeout(err)) {
+            /* B70-1ㄷ — 시간 제한은 「안 됐다」가 아니라 「모른다」다 */
+            bpLogoSay(ko ? '서비스가 제때 답하지 않아 로고가 저장됐는지 확인하지 못했습니다. 화면을 새로 고쳐 확인해 주세요.'
+                         : 'The service did not answer in time, so we could not confirm whether the logo was saved. Reload this page to check.', true);
+        } else {
+            bpLogoSay(ko ? '로고를 올리지 못했습니다. 잠시 후 다시 시도해 주세요.'
+                         : 'We could not upload the logo. Please try again in a moment.', true);
+        }
+    } finally {
+        restoreLogoBtn();   /* A-784 — 어느 길로 나가도 여기 한 군데서 */
+    }
+});
+
 document.getElementById('brandInfoForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     if (bpBlocked(e.currentTarget)) return;   // A-439
