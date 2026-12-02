@@ -23,15 +23,25 @@ import io, os, re, sys
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CANON = 'loading-watchdog.js'
-BASELINE_COPIES = 8
+# ★ B74-1·B74-8(청동 74차): **8 → 12.** 네 쪽의 되돌림(admin/dashboard ·
+#   auth/profile · brand-portal/dashboard · digital-products)은 파수꾼이 없을 때
+#   정본을 **대신해 서는** 사실상의 사본인데, DEF 가 그 꼴을 못 봐서 세지 않았다.
+#   B74-1 에서 그것들에 진짜 제한을 넣었으니 이제 뼈대와 기본값을 함께 본다.
+BASELINE_COPIES = 12
 SKIP_DIR = ('.git', 'node_modules', 'photos')
 SKIP_PATH = ('assets/vendor/', 'tools/')
 # ★ B71-12 둘째: `function` 꼴만 봤다. 아홉 번째 사본을
 #   `const archinodeWithTimeout = (p, ms) => …` 나 `var … = function …` 로 쓰면
 #   **깔축 8 이 울지 않고 뼈대 검사도 안 받았다** — 머리글의 「아홉 번째 사본은
 #   못 들어온다」가 꼴 하나에만 성립했다.
+# ★★ B74-8(청동 74차) 셋째: **`window.archinodeWithTimeout = function …` 꼴이
+#   빠져 있었다** — 정본 자신과 네 쪽의 되돌림이 쓰는, 이 저장소에서 **가장 흔한
+#   꼴**이다. 아홉 번째 사본을 그 꼴로 쓰면 깔축도 뼈대 검사도 피했다. B71-12 가
+#   「아홉 번째 사본은 못 들어온다」를 닫았다고 적었는데 큰 문이 열려 있었다.
+#   ☆ 정본은 아래 `p == CANON` 갈래가 먼저 가로채 `continue` 하므로 겹치지 않는다.
 DEF = re.compile(r'function\s+archinodeWithTimeout\s*\('
-                 r'|(?:const|let|var)\s+archinodeWithTimeout\s*=')
+                 r'|(?:const|let|var)\s+archinodeWithTimeout\s*='
+                 r'|window\s*\.\s*archinodeWithTimeout\s*=')
 # 뼈대 — 사본마다 꼭 있어야 하는 것들
 BONES = (
     ('Promise.race', re.compile(r'Promise\s*\.\s*race')),
@@ -134,7 +144,12 @@ def main():
             if not m:
                 bad.append('%s 에 정본(window.archinodeWithTimeout)이 없다' % CANON)
             else:
-                b = body_of(t, m.end())
+                # ★★ B74-7(청동 74차): **정본에만 `no_comments()` 를 안 썼다.**
+                #   사본 쪽은 B73-9 에서 주석을 걷게 했는데 정본 갈래가 빠져,
+                #   정본 몸통을 `return promise;` 로 비우고 그 옆 주석에 뼈대
+                #   낱말 다섯 개를 적어 두면 **주석에서 다 잡혀 통과**했다.
+                #   정본은 가장 지켜야 할 파일이다.
+                b = no_comments(body_of(t, m.end()))
                 miss = [n for n, r in BONES if not r.search(b)]
                 if miss:
                     bad.append('정본에 뼈대가 빠졌다 — %s' % ', '.join(miss))

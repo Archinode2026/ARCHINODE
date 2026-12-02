@@ -296,7 +296,17 @@ html[lang="ko"] .welcome h1 { letter-spacing: -0.005em; }
    ☆ 중괄호 없는 꼴로 되돌림을 되살린다. `Promise.resolve().then(…)` 없이,
      약속을 그대로 돌려주는 한 줄이면 된다. 세우는 쪽이 먼저 돌았으면 이 줄은
      아무 일도 하지 않는다. */
-window.archinodeWithTimeout = window.archinodeWithTimeout || function (p) { return p; };
+/* ★ B74-1(청동 74차): 이 되돌림이 **시간 제한 없는 항등 함수**였다. `ms` 를
+   생략한 호출(이 쪽에도 있다)이 파수꾼 없는 상태에서 **아무 제한 없이** 걸려,
+   오프라인이면 `catch` 에 영영 닿지 못하고 단추가 영구히 잠긴다. 되돌림에도
+   진짜 제한을 넣는다 — 까닭 전문은 digital-products.html 의 같은 자리에 있다.
+   기본값은 정본과 같아야 하고, 이제 check-timeout-copies.py 가 그것을 본다. */
+window.archinodeWithTimeout = window.archinodeWithTimeout || function (p, ms) {
+  ms = ms || 15000;   /* 정본 ARCHINODE_SAVE_TIMEOUT_MS 와 **같아야 한다** — 갈리면 check-timeout-copies.py 가 운다 */
+  return Promise.race([p, new Promise(function (_, reject) {
+    setTimeout(function () { reject(new Error('ARCHINODE_TIMEOUT')); }, ms);
+  })]);
+};
 window.archinodeSaveFailed = window.archinodeSaveFailed || function (err, where) { try { console.error('[save] ' + (where || '?'), err); } catch (e) {} };
 window.archinodeSaveClear = window.archinodeSaveClear || function () {};
 window.archinodeIsTimeout = window.archinodeIsTimeout || function (err) { return !!(err && String(err.message || '') === 'ARCHINODE_TIMEOUT'); };

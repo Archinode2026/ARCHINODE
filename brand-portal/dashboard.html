@@ -934,7 +934,17 @@ h1, h2, .section-card h2 {
    ☆ 중괄호 없는 꼴로 되돌림을 되살린다. `Promise.resolve().then(…)` 없이,
      약속을 그대로 돌려주는 한 줄이면 된다. 세우는 쪽이 먼저 돌았으면 이 줄은
      아무 일도 하지 않는다. */
-window.archinodeWithTimeout = window.archinodeWithTimeout || function (p) { return p; };
+/* ★ B74-1(청동 74차): 이 되돌림이 **시간 제한 없는 항등 함수**였다. `ms` 를
+   생략한 호출(이 쪽에도 있다)이 파수꾼 없는 상태에서 **아무 제한 없이** 걸려,
+   오프라인이면 `catch` 에 영영 닿지 못하고 단추가 영구히 잠긴다. 되돌림에도
+   진짜 제한을 넣는다 — 까닭 전문은 digital-products.html 의 같은 자리에 있다.
+   기본값은 정본과 같아야 하고, 이제 check-timeout-copies.py 가 그것을 본다. */
+window.archinodeWithTimeout = window.archinodeWithTimeout || function (p, ms) {
+  ms = ms || 15000;   /* 정본 ARCHINODE_SAVE_TIMEOUT_MS 와 **같아야 한다** — 갈리면 check-timeout-copies.py 가 운다 */
+  return Promise.race([p, new Promise(function (_, reject) {
+    setTimeout(function () { reject(new Error('ARCHINODE_TIMEOUT')); }, ms);
+  })]);
+};
 window.archinodeSaveFailed = window.archinodeSaveFailed || function (err, where) { try { console.error('[save] ' + (where || '?'), err); } catch (e) {} };
 window.archinodeSaveClear = window.archinodeSaveClear || function () {};
 window.archinodeIsTimeout = window.archinodeIsTimeout || function (err) { return !!(err && String(err.message || '') === 'ARCHINODE_TIMEOUT'); };
@@ -993,7 +1003,7 @@ async function bpCertCleanup(ref) {
 function bpCertLeftover(removed) {
     const ko = document.documentElement.lang !== 'en';
     if (removed) return ko ? ' 올린 파일은 지웠습니다.' : ' The uploaded file has been removed.';
-    return ko ? ' 올린 파일은 서버에 남아 있을 수 있습니다 — office@archinode.org 으로 알려 주시면 치워 드립니다.'
+    return ko ? ' 올린 파일은 서버에 남아 있을 수 있습니다 — office@archinode.org 로 알려 주시면 치워 드립니다.'   /* B74-11: 저장소의 다른 안내문은 모두 「로」다 */
               : ' The uploaded file may still be on our server — email office@archinode.org and we will remove it.';
 }
 let brandData = null;
@@ -1484,6 +1494,13 @@ document.getElementById('addCertBtn').addEventListener('click', async () => {
         if (btnEn0 === null) btn.removeAttribute('data-en'); else btn.setAttribute('data-en', btnEn0);
         if (btnKo0 === null) btn.removeAttribute('data-ko'); else btn.setAttribute('data-ko', btnKo0);
         btn.innerHTML = btnHtml0;
+        /* ★ B74-10(청동 74차): `btnHtml0` 은 **누른 순간의 언어**로 굳어 있다.
+           올리기는 최대 180초라, 그 사이 손님이 언어를 토글하면 끝난 뒤 단추
+           안 `<span>` 이 옛 언어로 남는다 — A-784 가 「없앴다」고 적은 바로 그
+           증상이 다른 길로 돌아온다. 떠 두는 것 자체가 **시간을 멈춰 세우는
+           일**이다. 저장소의 정석대로 되돌린 뒤 언어를 다시 입힌다
+           (digital-products.html · loading-watchdog.js 가 같은 꼴). */
+        if (window.applyLangAgain) { try { window.applyLangAgain(); } catch (e9) {} }
     };
     btn.disabled = true;
     window.setLangText && window.setLangText(btn, "Uploading...", "올리는 중...");

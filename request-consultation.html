@@ -734,8 +734,17 @@ async function submitConsult(e) {
       rcSay('We could not verify this submission. Please try again, and contact office@archinode.org if the problem continues.',
             '이 제출을 확인하지 못했습니다. 다시 시도해 주시고, 계속 안 되면 office@archinode.org 로 알려 주세요.');
     } else if (err.message === 'ARCHINODE_TIMEOUT') {
-      rcSay('Your connection seems slow or offline. Please check your network and try again.',
-            '연결이 느리거나 끊어진 것 같습니다. 네트워크를 확인하고 다시 시도해 주세요.');
+      /* ★★ B74-6(청동 74차) — **여기서는 「다시 시도해 주세요」가 자료를 겹치게
+         만든다.** 이 쪽의 쓰기는 `collection('consultations').add(…)` 로 **문서
+         id 가 없으므로**, 진 쪽이 뒤에 커밋되고 손님이 다시 누르면 **상담 신청이
+         두 건** 들어온다. 뉴스레터 쪽은 `doc(이메일).set()` 이라 「이미
+         구독하고 계십니다」가 받아 주는데 여기는 받아 줄 것이 없다.
+         ★ A-787 의 근거(「다시 누르면 두 번 신청된다」)가 실제로 성립하는 쪽은
+           고친 쪽이 아니라 **여기**였다. 그 커밋이 이 쪽을 보지 않았다.
+         ☆ 그래서 「다시 보내라」가 아니라 **「바로 다시 보내지 말고 알려 달라」**
+           고 한다 — 영업 자료는 겹치는 것이 손님을 기다리게 하는 것보다 나쁘다. */
+      rcSay('The service did not answer in time, so we could not confirm whether your request was received. Resending now could file it twice — please email office@archinode.org and we will check for you.',
+            '서비스가 제때 답하지 않아 요청이 접수됐는지 확인하지 못했습니다. 바로 다시 보내면 두 번 접수될 수 있으니, office@archinode.org 로 알려 주시면 저희가 확인해 드리겠습니다.');
     } else {
       rcSay('We could not send your request. Please try again, or email office@archinode.org directly.',
             '요청을 보내지 못했습니다. 다시 시도해 주시거나 office@archinode.org 로 바로 보내 주세요.');

@@ -495,7 +495,17 @@ tr:hover { background: var(--gray-50); }
    ☆ 중괄호 없는 꼴로 되돌림을 되살린다. `Promise.resolve().then(…)` 없이,
      약속을 그대로 돌려주는 한 줄이면 된다. 세우는 쪽이 먼저 돌았으면 이 줄은
      아무 일도 하지 않는다. */
-window.archinodeWithTimeout = window.archinodeWithTimeout || function (p) { return p; };
+/* ★ B74-1(청동 74차): 이 되돌림이 **시간 제한 없는 항등 함수**였다. `ms` 를
+   생략한 호출(이 쪽에도 있다)이 파수꾼 없는 상태에서 **아무 제한 없이** 걸려,
+   오프라인이면 `catch` 에 영영 닿지 못하고 단추가 영구히 잠긴다. 되돌림에도
+   진짜 제한을 넣는다 — 까닭 전문은 digital-products.html 의 같은 자리에 있다.
+   기본값은 정본과 같아야 하고, 이제 check-timeout-copies.py 가 그것을 본다. */
+window.archinodeWithTimeout = window.archinodeWithTimeout || function (p, ms) {
+  ms = ms || 15000;   /* 정본 ARCHINODE_SAVE_TIMEOUT_MS 와 **같아야 한다** — 갈리면 check-timeout-copies.py 가 운다 */
+  return Promise.race([p, new Promise(function (_, reject) {
+    setTimeout(function () { reject(new Error('ARCHINODE_TIMEOUT')); }, ms);
+  })]);
+};
 window.archinodeSaveFailed = window.archinodeSaveFailed || function (err, where) { try { console.error('[save] ' + (where || '?'), err); } catch (e) {} };
 window.archinodeSaveClear = window.archinodeSaveClear || function () {};
 window.archinodeIsTimeout = window.archinodeIsTimeout || function (err) { return !!(err && String(err.message || '') === 'ARCHINODE_TIMEOUT'); };
@@ -2391,15 +2401,26 @@ const REVIEW_SEED = [
 
 async function importReviewSeed() {
     const btn = document.getElementById('reviewImportBtn');
+    /* ★★ B74-5(청동 74차) — **B70-4 와 같은 모양이 여기 남아 있었다.**
+       ㄱ) 되돌리기(`btn.disabled = false`)가 **`catch` 안에만** 있어서, 아래
+           「이미 등록된 건이 있다」 갈래의 `return` 은 그 줄에 닿지 못했다.
+       ㄴ) 세 `await`(`get()`·`batch.commit()`·`loadReview()`)가 **전부 맨몸**
+           이었다 — A-010 실측대로 오프라인 Firestore 쓰기는 거부도 해결도 되지
+           않으므로 `catch` 에 **영영 닿지 못하고** 단추가 영구히 잠긴다.
+       ☆ A-784 가 만든 그물(`check-button-unlock.py`)을 B74-4·B74-5 로 조이자마자
+         이 자리가 나왔다 — 그물을 조여서 찾은 **첫 실제 건**이다.
+       ☆☆ 되돌리기를 `finally` 로 옮기고 세 `await` 에 제한을 건다. 성공 갈래는
+         `loadReview()` 가 단추를 숨기므로 `finally` 가 풀어도 보이지 않는다. */
     btn.disabled = true;
     try {
         // 클릭 시 비어 있는지 다시 확인 (다른 창에서 먼저 넣었을 수 있음)
         // A-210: `_counter` 가 같은 컬렉션에 있으므로 limit(1) 로는 '비어 있음' 을 판정할 수 없다.
-        const check = await db.collection('reviewIssues').limit(5).get();
+        const check = await window.archinodeWithTimeout(
+            db.collection('reviewIssues').limit(5).get(), 10000);
         if (check.docs.some(d => d.id !== RV_COUNTER_ID)) {
             rvMsg('The board already has entries — import skipped.', '이미 등록된 건이 있어 가져오기를 건너뜁니다.', true);
             btn.style.display = 'none';
-            await loadReview();
+            await window.archinodeWithTimeout(loadReview(), 20000);
             return;
         }
         const batch = db.batch();
@@ -2417,12 +2438,22 @@ async function importReviewSeed() {
                             note: 'docs/검수대장.md에서 이관 · 등록일 ' + s.date + ' · 이력: ' + s.history }]
             });
         });
-        await batch.commit();
-        await loadReview();   // 가져온 뒤 버튼은 loadReview가 숨김 (컬렉션 비어있지 않음)
+        await window.archinodeWithTimeout(batch.commit());
+        await window.archinodeWithTimeout(loadReview(), 20000);   // 가져온 뒤 버튼은 loadReview가 숨김 (컬렉션 비어있지 않음)
         rvMsg('Imported 10 entries from docs/검수대장.md.', 'docs/검수대장.md의 10건을 가져왔습니다.');
     } catch (e) {
-        btn.disabled = false;
-        rvMsg('Import failed: ' + e.message, '가져오기 실패: ' + e.message, true);
+        /* B74-5: 시간 제한은 「안 됐다」가 아니라 **「모른다」**다(B70-1ㄷ) —
+           진 쪽의 batch 는 취소되지 않으므로 연결이 돌아오면 그대로 커밋된다.
+           다시 누르면 10건이 **두 번** 들어간다. 앞의 비어 있음 확인이 막아
+           주기는 하지만, 말 자체가 틀리면 안 된다. */
+        if (window.archinodeIsTimeout && window.archinodeIsTimeout(e)) {
+            rvMsg('The service did not answer in time, so we could not confirm whether the import went through. Reload this page to check before retrying.',
+                  '서비스가 제때 답하지 않아 가져오기가 됐는지 확인하지 못했습니다. 다시 시도하기 전에 화면을 새로 고쳐 확인해 주세요.', true);
+        } else {
+            rvMsg('Import failed: ' + e.message, '가져오기 실패: ' + e.message, true);
+        }
+    } finally {
+        btn.disabled = false;   /* B74-5 — 어느 길로 나가도 여기 한 군데서 */
     }
 }
 
