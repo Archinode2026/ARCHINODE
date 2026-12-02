@@ -3,7 +3,7 @@
    정본: docs/회의/2026-09-12-구현계약서-어드민개편.md 3장 3단계 · 4-2절 · 2-3절 · 6장 리스크 4·5
 
    Firestore `settings/config` 문서 1개(읽기 공개·쓰기 어드민)를 탭 3개로 보여주고 고친다.
-     ① 정책 값   — listing.* (요금 문구 EN/KO·창립 요금 문구·무료 종료일·미결 안건)
+     ① 정책 값   — listing.* (요금 문구 EN/KO·리스팅 요금 문구·무료 종료일·미결 안건)
                    ★ pendingIssue 가 비어 있지 않으면 각 칸 옆에 빨간 「안건 1 결정 대기」 표시.
                      저장은 막지 않는다(계약서 2-3 "빨간 표시로 막는다" = 시각 표시). 공개 페이지 연동 전.
      ② 사이트 정보 — site.* + adminNotice(어드민끼리 메모 — 대시보드 상단, view-dashboard.js)
@@ -51,8 +51,8 @@ var SET_FIELDS = {
     policy: [
         { key: 'listing.freeUntilText_en', en: 'Free-period text (EN)',   ko: '무료 기간 문구 (EN)',  type: 'text',  pending: true },
         { key: 'listing.freeUntilText_ko', en: 'Free-period text (KO)',   ko: '무료 기간 문구 (KO)',  type: 'text',  pending: true },
-        { key: 'listing.founderText_en',   en: 'Founding-fee text (EN)',  ko: '창립 요금 문구 (EN)',  type: 'text',  pending: true },
-        { key: 'listing.founderText_ko',   en: 'Founding-fee text (KO)',  ko: '창립 요금 문구 (KO)',  type: 'text',  pending: true },
+        { key: 'listing.founderText_en',   en: 'Listing-rate text (EN)',  ko: '리스팅 요금 문구 (EN)',  type: 'text',  pending: true },
+        { key: 'listing.founderText_ko',   en: 'Listing-rate text (KO)',  ko: '리스팅 요금 문구 (KO)',  type: 'text',  pending: true },
         { key: 'listing.pendingIssue',     en: 'Pending rulebook issue',  ko: '미결 안건 (규정집 2부)', type: 'text',  pending: false,
           hint: { en: 'Leave empty once the issue is decided — the red marks disappear.', ko: '안건이 결정되면 비운다 — 빨간 표시가 사라진다.' } }
     ],

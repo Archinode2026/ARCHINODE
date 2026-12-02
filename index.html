@@ -612,7 +612,7 @@ input, select, textarea { font-family: inherit; }
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://archinodekr.com/">
 <meta property="og:title" content="ARCHINODE — Connecting Global Design Brands with Korea">
-<meta property="og:description" content="Discover the world's finest architecture and design brands. ARCHINODE connects global brands with the Korean market.">
+<meta property="og:description" content="Browse European architecture and design brands, documented in Korean for Korean projects. ARCHINODE connects brands with Korean architects and specifiers.">
 <meta property="og:image" content="https://archinodekr.com/assets/og/archinode-og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -621,7 +621,7 @@ input, select, textarea { font-family: inherit; }
 <meta property="og:locale" content="ko_KR">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="ARCHINODE — Connecting Global Design Brands with Korea">
-<meta name="twitter:description" content="Discover the world's finest architecture and design brands. ARCHINODE connects global brands with the Korean market.">
+<meta name="twitter:description" content="Browse European architecture and design brands, documented in Korean for Korean projects. ARCHINODE connects brands with Korean architects and specifiers.">
 <meta name="twitter:image" content="https://archinodekr.com/assets/og/archinode-og.png">
 
 <!-- JSON-LD Structured Data -->
@@ -1322,10 +1322,19 @@ const dots = document.querySelectorAll('.hero-dot');
    한국어 문안을 ko 에 채우고 HERO_ROTATE_TEXT 를 true 로 바꾸면 글자 회전이
    되살아난다 — 그때는 언어에 따라 골라 쓰고, 언어가 바뀌면 다시 그린다. */
 const HERO_ROTATE_TEXT = false;
+/* ★★ A-818(브론즈 75차 1-D·3-D) — 이 글자는 **지금 칠해지지 않는다**(바로 위
+   깃발이 false 이고 `paintHeroText()` 가 먼저 빠져나간다). 그래서 검사기도
+   안 보고 손님도 안 읽는다. 그런데 **HTML 소스에는 실려 나가고**, 누가 깃발을
+   true 로 돌리는 날 세 줄이 한꺼번에 화면으로 올라온다.
+   그때 올라오면 안 되는 말을 지금 걷어 둔다:
+     · 「Founding brands joining now」 — 창립 혜택은 없다(승리님 결정 2026-12-02)
+     · 「the world's leading design brands all in one place」 — 승인 브랜드 0개
+       위에서 하는 최상급이고, A-816 이 같은 종류를 걷었다
+   ☆ 잠든 글자도 글자다. 깃발 하나로 깨어나는 자리는 깨어 있는 자리처럼 본다. */
 const heroData = [
-  { en: { tag: 'Europe meets Korea', title: 'Connecting Global<br>Architecture & Design', desc: 'Seamlessly connecting European design brands with the Korean market. Founding brands joining now.' },
+  { en: { tag: 'Europe meets Korea', title: 'Connecting Global<br>Architecture & Design', desc: 'Seamlessly connecting European design brands with the Korean market. The first brands are joining now.' },
     ko: null },
-  { en: { tag: 'Brand Directory', title: 'Every Brand,<br>One Platform', desc: 'From furniture to finishes, explore the world\'s leading design brands all in one place.' },
+  { en: { tag: 'Brand Directory', title: 'Every Brand,<br>One Platform', desc: 'From furniture to finishes, browse design brands by category — one place, one search.' },
     ko: null },
   { en: { tag: 'For Professionals', title: 'Designed for<br>Architects & Designers', desc: 'Find products, connect with brands, and source materials for your next project.' },
     ko: null }

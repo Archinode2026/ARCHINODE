@@ -58,7 +58,9 @@ function load(fetchHandler) {
   return { T: got.T, D: got.D, calls, FakeHeaders };
 }
 
-const NONE = () => { throw new Error('이 갈래는 네트워크를 쓰지 않아야 한다'); };
+/* ☆ A-818 — 여기 `NONE` 이라는 그물을 만들어 놓고 **아무 갈래에도 걸지
+   않았다**(브론즈 75차 2-E). 쓰지 않는 그물은 「세었다」는 착각만 남기므로
+   걷었다. 왕복 수를 세는 일은 `3-ㄴ` 의 `calls.length === 1` 이 맡는다. */
 const base = load(() => null);
 const T = base.T;
 
@@ -105,10 +107,17 @@ const S = (v) => ({ stringValue: v });
 async function section3() {
   /* ㄱ. 브랜드를 못 읽으면 **null = 「모른다」** */
   {
-    const { T: t } = load((u) => (u.indexOf('runQuery') !== -1 ? null : null));
+    /* ☆ A-818 — 전에는 `u.indexOf('runQuery') !== -1 ? null : null` 이었다.
+       조건의 **양쪽이 똑같아서** 아무것도 가르지 않았다(브론즈 75차 2-E).
+       이제 주소가 정말 `:runQuery` 인지도 함께 센다. */
+    const asked = [];
+    const { T: t } = load((u) => { asked.push(u); return null; });
     const r = await t.liveUrls();
     ok('3-ㄱ 브랜드를 못 읽으면 null 을 준다 (「없다」가 아니라 「모른다」)', r === null,
        JSON.stringify(r));
+    ok('3-ㄱ 물어본 주소가 :runQuery 다', asked.length === 1 &&
+       asked[0].indexOf(':runQuery') !== -1, asked[0]);
+    ok('3-ㄱ 공개 키를 붙여 묻는다', asked[0].indexOf('key=' + T.WEB_API_KEY) !== -1);
   }
   /* ㄴ. 승인 브랜드 0개 → 제품 질의를 **아예 하지 않는다** */
   {
@@ -232,17 +241,93 @@ async function section4() {
     const n = res.body.split('?id=DUP').length - 1;
     ok('4-ㄹ 이미 있는 주소를 두 번 넣지 않는다', n === 1, '나온 횟수 ' + n);
   }
-  /* ㅁ. 정적 파일을 읽다가 터져도 원본이 나간다 (text() 는 먼저 읽는다) */
+  /* ★★ ㅁ. A-818 — 여기 있던 시험은 **이름이 거짓이었다.** 「질의가 터져도
+     원본이 나간다」고 적고 `indexOf('<urlset')` 만 봤는데, 끼워 넣은 본문에도
+     `<urlset` 은 당연히 있다. 실제로 일어나는 일은 이렇다: `fetch` 안의 throw 는
+     `getJson` 의 `try` 가 **먹어서** `null` 이 되고, 그래서 브랜드는 그대로
+     들어간다 — **원본이 나가지 않는다.** 보증이라고 적힌 줄이 보증을 세지
+     않았다(브론즈 75차 2-A 가 코드 경로를 손으로 따라가 찾았다).
+     셋으로 가른다: 첫 질의가 터지면 원본 그대로 · 두 번째만 터지면 브랜드만 ·
+     그리고 **한 번도 지나간 적 없던 손잡이의 `catch`**. */
+  {
+    const { D, FakeHeaders } = load(() => { throw new Error('첫 질의가 터졌다'); });
+    const res = await D(null, { next: async () => fakeNext(STATIC, FakeHeaders) });
+    ok('★ 4-ㅁ 첫 질의가 터지면 원본이 **글자 그대로** 나간다', res.body === STATIC,
+       String(res.body).slice(0, 60));
+    ok('4-ㅁ 그때 머리글은 모른다고 적는다',
+       res.headers.get('x-archinode-sitemap') === 'live=unavailable');
+  }
   {
     let nth = 0;
     const { D, FakeHeaders } = load(() => {
       nth += 1;
       if (nth === 1) return [DOC('brands', 'B1', '2026-11-01T00:00:00Z')];
-      throw new Error('질의가 터졌다');
+      throw new Error('제품 질의가 터졌다');
     });
     const res = await D(null, { next: async () => fakeNext(STATIC, FakeHeaders) });
-    ok('4-ㅁ 질의가 터져도 원본이 나간다', typeof res.body === 'string' &&
-       res.body.indexOf('<urlset') !== -1, String(res.body).slice(0, 60));
+    ok('4-ㅂ 제품 질의만 터지면 브랜드는 들어간다', res.body.indexOf('?id=B1') !== -1);
+    ok('4-ㅂ 머리글이 products=null 이라고 적는다',
+       /products=null/.test(res.headers.get('x-archinode-sitemap') || ''),
+       res.headers.get('x-archinode-sitemap'));
+  }
+  {
+    /* ★ 손잡이의 `catch` — 이 그물을 지나간 시험이 **하나도 없었다**.
+       글자를 받은 **뒤에** 터지게 만든다: `res.text()` 가 글자가 아닌 것을
+       주면 `xml.lastIndexOf` 가 터지고, 그때 catch 가 원본을 내보내야 한다. */
+    let nth = 0;
+    const { D, FakeHeaders } = load(() => {
+      nth += 1;
+      return nth === 1 ? [DOC('brands', 'B1', '2026-11-01T00:00:00Z')] : [];
+    });
+    const weird = { notAString: true };
+    const res = await D(null, {
+      next: async () => ({ status: 200, headers: new FakeHeaders(),
+                           text: async () => weird })
+    });
+    ok('★ 4-ㅅ 글자를 받은 뒤 터져도 손잡이가 던지지 않는다 (catch 가 받는다)',
+       res && res.body === weird);
+    ok('4-ㅅ 그때 머리글은 모른다고 적는다',
+       res.headers.get('x-archinode-sitemap') === 'live=unavailable');
+  }
+  {
+    /* 상한에 닿으면 머리글에 적는다 (브론즈 75차 2-D) */
+    const many = [];
+    for (let i = 0; i < T.MAX_BRANDS; i += 1) {
+      many.push(DOC('brands', 'B' + i, '2026-11-01T00:00:00Z'));
+    }
+    let nth = 0;
+    const { D, FakeHeaders } = load(() => {
+      nth += 1;
+      return nth === 1 ? many : [];
+    });
+    const res = await D(null, { next: async () => fakeNext(STATIC, FakeHeaders) });
+    ok('4-ㅇ 상한에 닿으면 머리글에 truncated 를 적는다',
+       /truncated=brands/.test(res.headers.get('x-archinode-sitemap') || ''),
+       res.headers.get('x-archinode-sitemap'));
+  }
+  {
+    /* 본문과 어긋나는 머리글을 지운다 (브론즈 75차 2-C) */
+    let nth = 0;
+    const { D, FakeHeaders } = load(() => {
+      nth += 1;
+      return nth === 1 ? [DOC('brands', 'B1', '2026-11-01T00:00:00Z')] : [];
+    });
+    const res = await D(null, {
+      next: async () => {
+        const h = new FakeHeaders();
+        h.set('content-length', String(STATIC.length));
+        h.set('etag', '"old-body-etag"');
+        h.set('content-encoding', 'gzip');
+        h.set('content-md5', 'abc==');
+        return { status: 200, headers: h, text: async () => STATIC };
+      }
+    });
+    ok('4-ㅈ 바뀐 본문에 옛 etag 를 붙여 보내지 않는다',
+       res.headers.get('etag') === null, res.headers.get('etag'));
+    ok('4-ㅈ content-encoding 을 지운다',
+       res.headers.get('content-encoding') === null);
+    ok('4-ㅈ content-md5 를 지운다', res.headers.get('content-md5') === null);
+    ok('4-ㅈ 그래도 본문은 들어갔다', res.body.indexOf('?id=B1') !== -1);
   }
 }
 
