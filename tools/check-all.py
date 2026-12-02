@@ -367,6 +367,22 @@ CHECKS = [
      'A-656 — `check-form-consent.py` 는 명부(FORMS)에 적힌 폼을 꼼꼼히 보고 **사라지면** 잡지만, **명부에 없는 폼이 새로 생기면 아무도 모른다.** 방향이 한쪽뿐이다. 이 구멍은 이미 한 번 결함을 냈다 — A-568 의 주석이 「이 명부에 auth/ 가 한 번도 오른 적이 없어서 이 검사가 통과하는 동안 그 자리는 비어 있었다」고 적고 있다. 그때 쪽을 명부에 넣고 구멍은 그대로 뒀다. 이 검사는 거꾸로 전수를 훑어 개인정보를 받는 폼을 찾고, 세 명부(FORMS·NEWSLETTER·EXEMPT) 중 어디에도 없으면 실패로 올린다. 면제는 **이유와 함께** 적는다. 이메일 한 칸짜리 폼은 A-521 승리님 결정(체크박스 대신 안내+링크)의 모양을 지키는지 본다 — 바로 digital-products.html 하나를 찾았다'),
     ('fade-in 관찰자', 'py', 'tools/check-fade-in-observer.py',
      'A-653 — `style.css` 의 `.fade-in` 은 `opacity:0` 으로 시작하고 `IntersectionObserver` 가 `.visible` 을 붙여야 열린다. 그 관찰자는 공용 js 가 아니라 **85쪽에 각자 복사**돼 있다. A-649 에서 서비스 묶음을 index 에서 for-brands 로 옮길 때 클래스만 따라오고 관찰자는 안 따라와, 제목과 카드 4장이 **영영 안 열렸다**(opacity 0.00 · 526자 · 348,000px² 가 391px 흰 띠). 유럽 브랜드가 문을 열고 들어온 쪽에서 유료 서비스 네 가지가 화면에 없었다. ★ **인쇄하면 보였다** — A-646 이 인쇄 블록에 `opacity:1 !important` 를 넣어 둬서, 종이에는 있고 화면에는 없는 상태였다. 자기 쪽에서 `.fade-in{opacity:1}` 로 덮는 쪽(brands/view·products/view)은 정당한 자리로 통과시킨다. (브론즈 51차 N51-5)'),
+    ('동적 메타 서버 주입', 'node', 'tools/test-dynamic-meta.js',
+     '오픈 점검 L2-1(2026-12-02) — `products/view.html`·`brands/view.html`·`magazine/view.html` 은 정적 HTML 로 '
+     '`og:title = "Product | ARCHINODE"` 를 들고 있고 실제 이름·설명은 **JS 가** 넣었다. 그런데 **크롤러와 '
+     '카카오톡·슬랙 미리보기 수집기는 JS 를 돌리지 않는다.** 그래서 ㄱ) 브랜드가 자기 쪽 링크를 공유하면 이름도 '
+     '사진도 없이 「Brand | ARCHINODE」 하나가 뜨고 ㄴ) canonical 이 쿼리 없는 맨 주소라 구글이 모든 `?id=` 를 '
+     '한 쪽으로 모아 **딱 한 쪽만** 색인했다. 브랜드에게 파는 것이 「한국 시장에서의 전시」인데 그 전시가 검색과 '
+     '공유에서 보이지 않았다. `netlify/edge-functions/dynamic-meta.js` 가 Firestore 공개 읽기로 '
+     '`<title>`·og·description·canonical·og:image 를 **보내기 전에** 바꿔 끼운다. '
+     '★ 이 시험이 필요한 까닭: 그 함수는 **배포돼야 돌아가고 노드는 배포할 수 없다.** 그리고 앵커(`id="ogTitle"` '
+     '같은 것)는 쪽을 손질하면 **조용히 깨진다** — 함수는 아무것도 바꾸지 않고 지나가고 오류도 안 난다. '
+     '그래서 진짜 세 쪽의 HTML 에 패치를 돌려 72건을 센다: 앵커 존재 · 제목·설명·canonical·hreflang·og:image '
+     '치환 · 크기 선언 삭제 · 공개 키 세 사본 일치(firebase-config.js · netlify.toml · 엣지 함수) · '
+     'config.path 와 SPECS 일치 · escape. 깨뜨리기 6방향 전부 울음(앵커 떼기 · 키 갈라 놓기 · path 만 늘리기 · '
+     'canonical 치환 지우기 · esc 무력화 · 크기 선언 삭제 빼기). ☆ 깨뜨려 보다가 **내 시험 하나가 엉뚱한 까닭으로 '
+     '통과**하는 것을 찾았다 — `onload="alert(1)"` 를 찾았는데 심어진 글은 `onload="alert(1) | ARCHINODE"` 였다. '
+     '「content 값이 제목 전체와 같은가」로 바꿨다(A-780)'),
     ('잠근 단추 되돌리기', 'py', 'tools/check-button-unlock.py',
      'B73-2(청동 73차) — **같은 자리에서 세 번 반복됐다.** B70-4 가 「세 `await` 에 시간 제한이 없어 `catch` 에 닿지 못해 단추가 「올리는 중...」으로 영구히 잠긴다」를 고쳤는데, A-783 이 그 `try` 안에 `return` 을 세 개 넣어 **같은 결함을 되살렸다** — `return` 은 `catch` 를 거치지 않으므로 try/catch **밖**의 `btn.disabled = false` 에 또 닿지 못한다. 그 사실을 적은 주석 **바로 아래**에서 그랬다. 지키는 규약: 단추를 잠갔다면 되돌리기는 `finally` 안에 있어야 한다 — `finally` 는 `return`·`throw`·정상 종료 어느 길로 나가도 돈다. 같은 변수 이름을 따라가므로 다른 단추를 되돌리는 줄에는 울지 않는다. ★ **스스로를 시험한다**(A-772 의 교훈 — 기준 0 이 통과하는 동안 눈이 좁아질 수 있다): 매번 ㄱ) 고치기 전 모양이 잡히는지 ㄴ) `finally` 모양에 조용한지 ㄷ) 다른 단추에 조용한지 ㄹ) **주석 안의 모양**에 속지 않는지(B70-5·A-775) 를 확인하고, 하나라도 어긋나면 본 검사보다 먼저 운다. A-783 시점의 brand-portal/dashboard.html 에 돌려 그 1건을 실제로 잡는 것을 확인했다. 두 쪽 깔축: 잠근 자리 42 · 본 try 22'),
 ]
