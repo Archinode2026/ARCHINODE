@@ -367,6 +367,17 @@ CHECKS = [
      'A-656 — `check-form-consent.py` 는 명부(FORMS)에 적힌 폼을 꼼꼼히 보고 **사라지면** 잡지만, **명부에 없는 폼이 새로 생기면 아무도 모른다.** 방향이 한쪽뿐이다. 이 구멍은 이미 한 번 결함을 냈다 — A-568 의 주석이 「이 명부에 auth/ 가 한 번도 오른 적이 없어서 이 검사가 통과하는 동안 그 자리는 비어 있었다」고 적고 있다. 그때 쪽을 명부에 넣고 구멍은 그대로 뒀다. 이 검사는 거꾸로 전수를 훑어 개인정보를 받는 폼을 찾고, 세 명부(FORMS·NEWSLETTER·EXEMPT) 중 어디에도 없으면 실패로 올린다. 면제는 **이유와 함께** 적는다. 이메일 한 칸짜리 폼은 A-521 승리님 결정(체크박스 대신 안내+링크)의 모양을 지키는지 본다 — 바로 digital-products.html 하나를 찾았다'),
     ('fade-in 관찰자', 'py', 'tools/check-fade-in-observer.py',
      'A-653 — `style.css` 의 `.fade-in` 은 `opacity:0` 으로 시작하고 `IntersectionObserver` 가 `.visible` 을 붙여야 열린다. 그 관찰자는 공용 js 가 아니라 **85쪽에 각자 복사**돼 있다. A-649 에서 서비스 묶음을 index 에서 for-brands 로 옮길 때 클래스만 따라오고 관찰자는 안 따라와, 제목과 카드 4장이 **영영 안 열렸다**(opacity 0.00 · 526자 · 348,000px² 가 391px 흰 띠). 유럽 브랜드가 문을 열고 들어온 쪽에서 유료 서비스 네 가지가 화면에 없었다. ★ **인쇄하면 보였다** — A-646 이 인쇄 블록에 `opacity:1 !important` 를 넣어 둬서, 종이에는 있고 화면에는 없는 상태였다. 자기 쪽에서 `.fade-in{opacity:1}` 로 덮는 쪽(brands/view·products/view)은 정당한 자리로 통과시킨다. (브론즈 51차 N51-5)'),
+    ('reCAPTCHA 검증 함수', 'node', 'tools/test-recaptcha-verify.js',
+     'A-809(2026-12-02) — `netlify/functions/recaptcha-verify.js` 는 이 저장소에서 **비밀값을 손에 쥐는 유일한 코드**이고'
+     '(`RECAPTCHA_SECRET_KEY`), 그 함수가 받는 요청 본문에는 **손님이 적은 것**이 들어온다. 디버깅하려고 '
+     '`console.log(event.body)` 한 줄을 넣는 날 그것이 Netlify 함수 로그에 그대로 쌓인다 — 처리방침에 없는 보관이고 '
+     '아무도 울지 않는다. 그리고 문턱은 **숫자 하나**다: 누가 1.0 으로 올려 놓으면 공개 폼 여섯이 전부 죽는데 '
+     '(captcha 확인이 **첫 Firestore 쓰기보다 앞**이라 **리드가 아무 데도 안 남는다**) 화면에는 「확인할 수 '
+     '없습니다」만 뜬다. 세는 것 32건: 비밀값을 `process.env` 로만 읽는가 · 날문자열 비밀키가 없는가 · 모든 '
+     '`console.*` 인자에 secret·token·요청 본문이 없는가(주석을 걷고 본다 — B72-8) · THRESHOLD 가 0 초과 0.5 이하인가 · '
+     '낮은 점수를 기록하는가 · **옛 문턱이라면 막혔을 제출**을 따로 기록하는가(이 변경이 살린 건수를 재는 자리) · '
+     '거부 사유 여섯이 남아 있는가. 깨뜨리기 6방향 전부 울음(event.body 로그 · 문턱 1.0 · 날문자열 비밀키 · '
+     '기록 삭제 · 로그에 secret · 문턱 0)'),
     ('올리는 경로 선언', 'py', 'tools/check-storage-paths.py',
      'A-807(2026-12-02) — `storage.rules` 의 맨 끝은 `match /{allPaths=**} { allow read, write: if false; }` 이고 '
      '그 주석이 「새 기능이 규칙을 안 적고 올라가면 조용히 열려 있는 것보다 막히는 편이 낫다」고 적는다. 맞는 결정인데, '
