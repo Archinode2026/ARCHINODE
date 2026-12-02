@@ -43,7 +43,8 @@ const WEB_API_KEY = 'AIzaSyBkCqq4V1KIkKjiIH46nZd-0cJaSVPSg9k';
 const SITE = 'https://archinodekr.com';
 const FS = 'https://firestore.googleapis.com/v1/projects/' + PROJECT_ID +
            '/databases/(default)/documents';
-const FETCH_MS = 1500;
+/* 1200ms — 제품 쪽은 문서 + 브랜드 문가름으로 **두 번** 왕복할 수 있다. */
+const FETCH_MS = 1200;
 
 export const config = {
   path: ['/products/view.html', '/brands/view.html', '/magazine/view.html']
@@ -54,6 +55,27 @@ function str(fields, name) {
   const v = fields && fields[name];
   if (!v) return '';
   if (typeof v.stringValue === 'string') return v.stringValue;
+  return '';
+}
+
+/* 이름들을 차례로 보고 **처음 비지 않은 값**을 돌려준다. 배열 필드면 첫 칸.
+   ★ 라이브 실측(2026-12-02): 제품의 `imageUrl` 은 **빈 글자**이고 사진은
+     `images[]` 에 들어 있었다. 쪽의 JSON-LD 도 `imageUrl` 만 보므로 거기도
+     사진이 안 붙는다(따로 적어 둔다). 이름 하나만 믿으면 조용히 빈다. */
+function strOrFirst(fields, names) {
+  for (const name of names) {
+    const v = fields && fields[name];
+    if (!v) continue;
+    if (typeof v.stringValue === 'string' && v.stringValue) return v.stringValue;
+    const arr = v.arrayValue && v.arrayValue.values;
+    if (Array.isArray(arr)) {
+      for (const el of arr) {
+        if (el && typeof el.stringValue === 'string' && el.stringValue) {
+          return el.stringValue;
+        }
+      }
+    }
+  }
   return '';
 }
 
@@ -119,8 +141,10 @@ const SPECS = {
       title: [str(f, 'name'), str(f, 'brandName'), 'ARCHINODE']
                .filter(Boolean).join(' | '),
       desc: str(f, 'description'),
-      image: str(f, 'imageUrl')
-    })
+      image: strOrFirst(f, ['imageUrl', 'images'])
+    }),
+    /* ★★ A-688 의 문가름을 **여기서도** 지킨다 — 아래 `gateBrand` 참고. */
+    gate: true
   },
   '/brands/view.html': {
     col: 'brands',
@@ -129,8 +153,15 @@ const SPECS = {
       title: [str(f, 'brandName'), 'ARCHINODE'].filter(Boolean).join(' | '),
       desc: str(f, 'tagline') || str(f, 'description') ||
             'ARCHINODE에 입점한 브랜드',
-      image: str(f, 'logoUrl')
-    })
+      /* ☆ 라이브 실측(2026-12-02): **브랜드 문서에 로고 필드가 아예 없다**
+         (brandName·description·category·country·website·slug·products…).
+         쪽의 JS 가 보는 `brand.logoUrl` 도 언제나 비어 있다. 그래서 브랜드
+         쪽 미리보기에는 공용 그림만 떴다 — 시각으로 파는 물건인데.
+         아래 `imageFromProducts` 로 **그 브랜드의 승인된 제품 사진 한 장**을
+         빌려 쓴다. 제품이 없으면 공용 그림이 남는다(해롭지 않다). */
+      image: strOrFirst(f, ['logoUrl', 'logo', 'images'])
+    }),
+    imageFromProducts: true
   },
   '/magazine/view.html': {
     col: 'articles',
@@ -142,10 +173,70 @@ const SPECS = {
            고를 근거가 없다). */
       title: (str(f, 'koTitle') || str(f, 'title')) + ' | ARCHINODE Magazine',
       desc: str(f, 'koExcerpt') || str(f, 'excerpt') || str(f, 'content'),
-      image: str(f, 'coverImage')
+      image: strOrFirst(f, ['coverImage', 'image', 'images'])
     })
+    /* 매거진 기사에는 문가름을 걸지 않는다 — `magazine/view.html` 이
+       brand-gate.js 를 **싣기만 하고 부르지 않는다.** 쪽보다 엣지가 더 엄격하면
+       사람에게는 보이는 쪽이 공유에서만 빈다. 쪽과 같게 둔다.
+       ☆ 그 쪽이 거르지 않는 것 자체가 구멍일 수 있다 — 따로 적어 둔다. */
   }
 };
+
+/* ── 문가름과 사진 빌리기 ─────────────────────────────────────────────────── */
+
+/* 제품이 승인돼 있어도 **그 브랜드가 내려갔으면** 아무것도 하지 않는다.
+   ★★ 왜 필요한가: A-688 이 바로 이 구멍을 막은 것이다 — 「분류 쪽에서 안 보이게
+   해 놔도 **주소를 아는 사람은 그대로 열 수 있다**(검색엔진에 남은 링크, 보내 둔
+   링크, 북마크)」. 그런데 **내가 canonical 을 자기 주소로 바꾸면서 그보다 나쁜
+   일을 열었다** — 내려간 브랜드의 제품이 **새로 색인될 수 있게** 된 것이다.
+   실제로 라이브에서 `[테스트-브론즈] R26 정지상태 제품` 이 그렇게 서 있었다.
+   ☆ 판정은 규칙에 맡긴다: `brands/{brandId}` 공개 읽기는 **승인된 브랜드만**
+     통과한다(firestore.rules:210). 못 읽으면 내려간 것이거나 없는 것이다.
+   ☆☆ 모를 때는 **안 거는 쪽**이다 — products/view.html:589 의 약속과 같다. */
+async function gateBrand(fields) {
+  const bid = str(fields, 'brandId');
+  if (!bid) return false;
+  const b = await getJson(FS + '/brands/' + encodeURIComponent(bid) +
+                          '?key=' + WEB_API_KEY);
+  return !!(b && b.fields);
+}
+
+/* 브랜드 쪽의 미리보기 그림 — 그 브랜드의 승인된 제품 사진 한 장을 빌린다.
+   (브랜드 문서에 로고 필드가 없다. 위 SPECS 의 까닭 참고.) */
+async function borrowBrandImage(brandId) {
+  const rows = await getJson(FS + ':runQuery?key=' + WEB_API_KEY, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ structuredQuery: {
+      from: [{ collectionId: 'products' }],
+      where: { compositeFilter: { op: 'AND', filters: [
+        { fieldFilter: { field: { fieldPath: 'brandId' }, op: 'EQUAL',
+                         value: { stringValue: brandId } } },
+        { fieldFilter: { field: { fieldPath: 'status' }, op: 'EQUAL',
+                         value: { stringValue: 'approved' } } } ] } },
+      limit: 1 } })
+  });
+  if (!Array.isArray(rows)) return '';
+  for (const row of rows) {
+    if (row && row.document && row.document.fields) {
+      return strOrFirst(row.document.fields, ['imageUrl', 'images']);
+    }
+  }
+  return '';
+}
+
+/* 쪽 하나에 심을 것을 다 만든다. **null 이면 아무것도 바꾸지 않는다.** */
+async function buildMeta(spec, id) {
+  const f = await loadDoc(spec.col, id);
+  if (!f) return null;
+  if (spec.gate && !(await gateBrand(f))) return null;
+  const m = spec.meta(f);
+  m.desc = clean(m.desc);
+  if (!m.image && spec.imageFromProducts) {
+    try { m.image = await borrowBrandImage(id); } catch (e) { m.image = ''; }
+  }
+  return m;
+}
 
 /* ── HTML 바꿔 끼우기 — 앵커를 못 찾으면 아무것도 안 바꾼다 ───────────────── */
 function esc(s) {
@@ -211,8 +302,9 @@ function inject(html, m, canonical) {
    본다. 노드는 배포해서 확인할 수 없으므로, 앵커가 맞는지를 **시험이** 지킨다
    — 누가 `<head>` 의 id 를 고치면 그 시험이 운다. Netlify 는 `default` 와
    `config` 만 쓰므로 이 export 는 배포에 아무 영향이 없다. */
-export const __test = { esc, clean, setMetaById, inject, SPECS, str,
-                        PROJECT_ID, WEB_API_KEY, SITE };
+export const __test = { esc, clean, setMetaById, inject, SPECS, str, strOrFirst,
+                        PROJECT_ID, WEB_API_KEY, SITE, FETCH_MS,
+                        buildMeta, gateBrand, borrowBrandImage, loadDoc };
 
 /* ── 본체 ─────────────────────────────────────────────────────────────────── */
 export default async (request, context) => {
@@ -224,7 +316,7 @@ export default async (request, context) => {
   try { url = new URL(request.url); } catch (e) { /* 아래에서 그냥 지나간다 */ }
   const spec = url ? SPECS[url.pathname] : null;
   const id = url ? url.searchParams.get('id') : null;
-  const pending = (spec && id) ? loadDoc(spec.col, id).catch(() => null) : null;
+  const pending = (spec && id) ? buildMeta(spec, id).catch(() => null) : null;
 
   const res = await context.next();
 
@@ -237,10 +329,8 @@ export default async (request, context) => {
   try { html = await res.text(); } catch (e) { return res; }
 
   try {
-    const fields = await pending;
-    if (fields) {
-      const m = spec.meta(fields);
-      m.desc = clean(m.desc);
+    const m = await pending;
+    if (m) {
       const canonical = SITE + url.pathname + '?id=' + encodeURIComponent(id);
       html = inject(html, m, canonical);
     }

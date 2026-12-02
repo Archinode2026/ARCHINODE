@@ -178,10 +178,119 @@ ok('못된 이름이 escape 된다', nout.indexOf('A&quot; onload=&quot;alert(1)
 ok('설명의 script 태그가 걷힌다', nout.indexOf('<script>x</script>') === -1 ||
    /<script>x<\/script>/.test(fs.readFileSync(path.join(ROOT, 'brands/view.html'), 'utf8')));
 
-/* ── 끝 ──────────────────────────────────────────────────────────────────── */
-if (fails.length) {
-  console.log('◀ 동적 메타 주입 — 실패 ' + fails.length + '건 / 통과 ' + pass + '건');
-  for (const f of fails) console.log('  ◀ ' + f);
-  process.exit(1);
+async function section7() {
+/* ── 7. 새 동작: 문가름 · 사진 빌리기 — 가짜 fetch 로 직접 잰다 ──────────────
+   ★ 왜 가짜 fetch 인가: 문가름(A-688)과 사진 빌리기는 **Firestore 왕복이 있어야**
+     돌아간다. 시험은 네트워크를 쓰지 않으므로, vm 바깥에서 `fetch` 를 끼워
+     정해진 답을 돌려준다. 그러면 「브랜드를 못 읽으면 아무것도 안 바꾼다」를
+     실제로 확인할 수 있다. */
+function withFetch(handler) {
+  const calls = [];
+  const sandbox = {
+    fetch: async (url, init) => {
+      calls.push(String(url));
+      const r = handler(String(url), init);
+      if (!r) return { ok: false, status: 404, json: async () => null };
+      return { ok: true, status: 200, json: async () => r };
+    },
+    AbortController: function () { this.signal = {}; this.abort = () => {}; },
+    setTimeout, clearTimeout, URL,
+    Headers: function () {}, Response: function () {}
+  };
+  return { T: vm.runInNewContext(src + '\n__test', sandbox), calls };
 }
-console.log('통과: ' + pass + '건 — 세 쪽의 앵커가 맞고, 패치가 제목·설명·canonical·사진을 바꾼다');
+const S = (v) => ({ stringValue: v });
+const PRODUCT_DOC = { fields: { name: S('Kristall'), brandName: S('TECKELL'),
+  description: S('x'), imageUrl: S(''),
+  images: { arrayValue: { values: [S(''), S('https://img/one.jpg')] } },
+  brandId: S('BRAND1') } };
+
+/* ㄱ) 브랜드가 승인돼 있으면 메타가 나온다 */
+{
+  const { T: T2, calls } = withFetch((u) => {
+    if (u.indexOf('/documents/products/P1') !== -1) return PRODUCT_DOC;
+    if (u.indexOf('/documents/brands/BRAND1') !== -1) return { fields: { brandName: S('TECKELL') } };
+    return null;
+  });
+  const m = await (T2.buildMeta(T2.SPECS['/products/view.html'], 'P1'));
+  ok('승인된 브랜드의 제품은 메타가 나온다', !!m && m.title.indexOf('Kristall') === 0,
+     JSON.stringify(m));
+  ok('빈 imageUrl 을 지나 images[0] 을 쓴다',
+     !!m && m.image === 'https://img/one.jpg', m && m.image);
+  ok('브랜드 문가름을 실제로 물어봤다',
+     calls.some((u) => u.indexOf('/documents/brands/BRAND1') !== -1));
+}
+/* ㄴ) 브랜드를 못 읽으면 **아무것도 바꾸지 않는다** (A-688 의 문가름) */
+{
+  const { T: T2 } = withFetch((u) => {
+    if (u.indexOf('/documents/products/P1') !== -1) return PRODUCT_DOC;
+    return null;                       // 브랜드 읽기 실패 = 내려간 브랜드
+  });
+  const m = await (T2.buildMeta(T2.SPECS['/products/view.html'], 'P1'));
+  ok('내려간 브랜드의 제품은 메타를 안 만든다 (null)', m === null, JSON.stringify(m));
+}
+/* ㄷ) brandId 가 없는 제품도 통과시키지 않는다 */
+{
+  const { T: T2 } = withFetch((u) => {
+    if (u.indexOf('/documents/products/P2') !== -1) {
+      return { fields: { name: S('X'), brandName: S('Y'), description: S('z') } };
+    }
+    return null;
+  });
+  ok('brandId 없는 제품은 메타를 안 만든다',
+     await (T2.buildMeta(T2.SPECS['/products/view.html'], 'P2')) === null);
+}
+/* ㄹ) 브랜드 쪽은 로고가 없으면 제품 사진을 빌린다 */
+{
+  const { T: T2, calls } = withFetch((u) => {
+    if (u.indexOf('/documents/brands/B9') !== -1) {
+      return { fields: { brandName: S('TECKELL'), tagline: S('t') } };   // 로고 필드 없음
+    }
+    if (u.indexOf(':runQuery') !== -1) {
+      return [{ document: { fields: { imageUrl: S('https://img/borrowed.jpg') } } }];
+    }
+    return null;
+  });
+  const m = await (T2.buildMeta(T2.SPECS['/brands/view.html'], 'B9'));
+  ok('브랜드 쪽이 제품 사진을 빌린다',
+     !!m && m.image === 'https://img/borrowed.jpg', m && m.image);
+  ok('빌리려고 runQuery 를 썼다', calls.some((u) => u.indexOf(':runQuery') !== -1));
+}
+/* ㅁ) 제품이 없는 브랜드는 공용 그림이 남는다 (터지지 않는다) */
+{
+  const { T: T2 } = withFetch((u) => {
+    if (u.indexOf('/documents/brands/B0') !== -1) return { fields: { brandName: S('새 브랜드') } };
+    if (u.indexOf(':runQuery') !== -1) return [];
+    return null;
+  });
+  const m = await (T2.buildMeta(T2.SPECS['/brands/view.html'], 'B0'));
+  ok('제품 없는 브랜드도 메타는 나온다', !!m && m.title === '새 브랜드 | ARCHINODE');
+  ok('사진은 비어 있다 (공용 그림이 남는다)', !!m && !m.image, m && m.image);
+}
+/* ㅂ) 쪽마다 문가름 설정이 쪽의 실제 동작과 같은가 */
+ok('제품 쪽에 문가름이 걸려 있다', T.SPECS['/products/view.html'].gate === true);
+ok('브랜드 쪽은 사진을 빌린다', T.SPECS['/brands/view.html'].imageFromProducts === true);
+ok('매거진 쪽은 문가름이 없다 (쪽도 거르지 않는다)',
+   !T.SPECS['/magazine/view.html'].gate);
+ok('strOrFirst 가 빈 글자를 지나 배열 첫 값을 쓴다',
+   T.strOrFirst({ a: S(''), b: { arrayValue: { values: [S(''), S('ok')] } } },
+                ['a', 'b']) === 'ok');
+ok('strOrFirst 는 없는 이름에 터지지 않는다', T.strOrFirst({}, ['x', 'y']) === '');
+ok('왕복 상한이 1.5초 아래다 (두 번 왕복할 수 있으므로)', T.FETCH_MS <= 1200,
+   String(T.FETCH_MS));
+}
+
+/* ── 끝 ──────────────────────────────────────────────────────────────────── */
+function finish() {
+  if (fails.length) {
+    console.log('◀ 동적 메타 주입 — 실패 ' + fails.length + '건 / 통과 ' + pass + '건');
+    for (const f of fails) console.log('  ◀ ' + f);
+    process.exit(1);
+  }
+  console.log('통과: ' + pass + '건 — 앵커·치환·문가름·사진 빌리기까지');
+}
+
+section7().then(finish).catch((e) => {
+  fails.push('7절이 터졌다 — ' + (e && e.message));
+  finish();
+});
