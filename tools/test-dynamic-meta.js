@@ -36,7 +36,9 @@ const T = vm.runInNewContext(src + '\n__test', {
   setTimeout, clearTimeout, URL, Headers: function () {}, Response: function () {}
 });
 
-/* ── 1. 공개 값 세 사본이 같은가 ─────────────────────────────────────────── */
+/* ── 1. 공개 값 **네 사본**이 같은가 ──────────────────────────────────────
+   ☆ A-813 에서 `sitemap-live.js` 가 네 번째 사본이 됐다. 사본을 늘린 쪽이
+     **세는 쪽도 같이 늘려야** 한다 — 안 늘리면 새 사본만 조용히 갈라진다. */
 const cfg = fs.readFileSync(path.join(ROOT, 'firebase-config.js'), 'utf8');
 const toml = fs.readFileSync(path.join(ROOT, 'netlify.toml'), 'utf8');
 const cfgKey = (cfg.match(/apiKey:\s*"([^"]+)"/) || [])[1];
@@ -50,6 +52,23 @@ ok('netlify.toml 의 예외 값이 같다', tomlKey === cfgKey,
 const cfgProj = (cfg.match(/projectId:\s*"([^"]+)"/) || [])[1];
 ok('엣지 함수의 projectId 가 같다', T.PROJECT_ID === cfgProj,
    'edge=' + T.PROJECT_ID + ' config=' + cfgProj);
+
+/* 네 번째 사본 — 사이트맵 엣지 함수(A-813). 글로 읽는다(vm 으로 돌리지 않는다):
+   여기서 할 일은 **값이 같은가**뿐이고, 돌리는 쪽은 그 파일의 제 시험이 한다. */
+const smPath = path.join(ROOT, 'netlify', 'edge-functions', 'sitemap-live.js');
+ok('sitemap-live.js 가 있다', fs.existsSync(smPath), smPath);
+if (fs.existsSync(smPath)) {
+  const sm = fs.readFileSync(smPath, 'utf8');
+  const smKey = (sm.match(/WEB_API_KEY\s*=\s*'([^']+)'/) || [])[1];
+  const smProj = (sm.match(/PROJECT_ID\s*=\s*'([^']+)'/) || [])[1];
+  const smSite = (sm.match(/SITE\s*=\s*'([^']+)'/) || [])[1];
+  ok('sitemap-live.js 의 키가 firebase-config.js 와 같다', smKey === cfgKey,
+     'sitemap=' + smKey + ' config=' + cfgKey);
+  ok('sitemap-live.js 의 projectId 가 같다', smProj === cfgProj,
+     'sitemap=' + smProj + ' config=' + cfgProj);
+  ok('sitemap-live.js 의 SITE 가 동적 메타와 같다', smSite === T.SITE,
+     'sitemap=' + smSite + ' meta=' + T.SITE);
+}
 
 /* ── 2. config.path 와 SPECS 가 어긋나지 않는가 ──────────────────────────── */
 const cfgPaths = (vm.runInNewContext(src + '\nconfig.path', {
