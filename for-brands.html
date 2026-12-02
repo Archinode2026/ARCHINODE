@@ -564,12 +564,18 @@ a { text-decoration: none; color: inherit; }
             <p data-en="Premium segment annual growth rate" data-ko="프리미엄 부문 연간 성장률">Premium segment annual growth rate</p>
         </div>
         <!-- A-498 — 검수대장 -->
+        <!-- ★★ A-811(2026-12-02) — 여기 머리 숫자가 **가격**이었다(EUR 10/mo).
+             시장 규모·성장률 옆에 요금을 나란히 세우면, 브랜드가 이 쪽에서 처음
+             읽는 숫자가 「싸다」가 된다. 그러면 뒤에 붙는 모든 서비스 견적이
+             **업셀로** 읽힌다 — SDM 예산을 한국으로 돌릴 여력이 있는 브랜드에게는
+             틀린 메시지다(승리님 결정: 리스팅과 서비스를 두 층으로 가른다).
+             ☆ 요금은 아래 「요금 구조」 블록 한 군데서만 말한다.
+             ☆☆ 그 자리에는 **누가 당신 브랜드를 보게 되는가**를 넣는다 — 이 쪽이
+               이미 아래에서 말하는 숫자다(`:611`). 지어낸 수가 아니다. -->
         <div class="fb-stat">
-            <h2>EUR 10<span>/mo</span></h2>
-            <!-- A-261 · A-661 · A-663 — 검수대장 -->
-            <!-- A-661 · A-666 — 검수대장 -->
-            <p data-en="Your monthly record of Korean demand in your category"
-               data-ko="당신 품목의 한국 수요를 매달 기록합니다">Your monthly record of Korean demand in your category</p>
+            <h2>50,000<span>+</span></h2>
+            <p data-en="Korean registered architects who specify international products"
+               data-ko="국제 제품을 지정하는 한국 등록 건축사">Korean registered architects who specify international products</p>
         </div>
         <div class="fb-stat">
             <h2>10</h2>
@@ -692,7 +698,12 @@ a { text-decoration: none; color: inherit; }
                 <p data-en="Your brand page includes direct inquiry forms. When a Korean architect or buyer is interested, you receive the lead directly — with full project details." data-ko="브랜드 페이지에는 직접 문의 양식이 포함되어 있습니다. 한국 건축가 또는 구매자가 관심을 보이면 전체 프로젝트 세부 정보와 함께 리드를 직접 받게 됩니다.">Your brand page includes direct inquiry forms. When a Korean architect or buyer is interested, you receive the lead directly — with full project details.</p>
                 <ul>
                     <li data-en="Direct inquiry forwarding to your team" data-ko="브랜드 팀으로 직접 전달되는 문의 시스템"><i class="fas fa-check"></i>Direct inquiry forwarding to your team</li>
-                    <li data-en="Lead tracking dashboard (coming soon)" data-ko="리드 추적 대시보드 (출시 예정)"><i class="fas fa-check"></i>Lead tracking dashboard (coming soon)</li>
+                    <!-- ☆ 「(coming soon)」이었다 — 거꾸로 틀렸다. 리드 인박스는 이미
+                         brand-portal/dashboard.html 의 INBOX 탭으로 **살아 있고**,
+                         브랜드가 본문을 열어 배정됨 → 연락함 → 종료 까지 바꾼다.
+                         없는 것을 약속하지 않는 것과 같은 만큼, **있는 것을 없다고
+                         말하지 않는 것**도 규약이다. -->
+                    <li data-en="Lead inbox in the brand portal — the architect's full message, and a status you move yourself" data-ko="브랜드 포털의 리드 인박스 — 건축사가 적은 본문과, 직접 바꾸는 진행 상태"><i class="fas fa-check"></i>Lead inbox in the brand portal — the architect's full message, and a status you move yourself</li>
                     <li data-en="Project-based matching with Korean firms" data-ko="한국 기업과의 프로젝트 기반 매칭"><i class="fas fa-check"></i>Project-based matching with Korean firms</li>
                     <li data-en="Monthly lead report &amp; analytics" data-ko="월별 리드 리포트 · 분석"><i class="fas fa-check"></i>Monthly lead report &amp; analytics</li>
                 </ul>
@@ -836,62 +847,59 @@ a { text-decoration: none; color: inherit; }
                     <td class="dash">Booth only</td>
                     <td class="check"><i class="fas fa-check"></i> Detailed</td>
                 </tr>
-                <tr>
-                    <!-- A-744(브론즈 64차 B64-4, 2026-11-29): 이 칸이 **「Free」 하나**였다.
-                         왼쪽 두 칸(€450–4,500 · €9,000+)은 **연 단위 금액**이라, 브랜드는
-                         「저쪽은 4,500, 우리는 0」으로 읽는다. 실제는 **연 €100** 이다
-                         — 같은 쪽 아래 표가 「First 3 months free, then EUR 10 / month or
-                         EUR 100 / year」라고 적는다(`:862`). **한 쪽에서 연간 비용을 묻는
-                         자리가 두 가지로 답했다.**
-                         「during launch」가 완화어로 읽힐 수 있지만, 그 말은 **기간을
-                         정의하지 않는다** — 「launch」가 3개월인지 2026년인지 쪽 어디에도
-                         없다. A-289 가 「기간 없는 무료 약속」 여섯 자리를 고치면서
-                         **이 표 칸은 세지 않았다.**
-                         행 이름도 「during launch」를 걷고 그냥 연간 비용으로 바꿨다 —
-                         정의 없는 수식어가 숫자를 흐리는 것보다 숫자를 그대로 적는 편이 낫다. -->
-                    <td>Annual cost</td>
-                    <td>€450–4,500</td>
-                    <td>€9,000+</td>
-                    <td class="check"><strong>Free for 3 months, then €100</strong></td>
-                </tr>
+                <!-- ★★ A-811(2026-12-02) — **「Annual cost」 줄을 걷었다.**
+                     이 표의 나머지(한국 시장 집중 · 박람회 지원 · 기술 사양)는
+                     값이 있다. 그런데 비용 줄 하나가 표 전체의 뜻을 「우리가 제일
+                     싸다」로 바꿨다. 게다가 그 칸의 왼쪽 두 수(€450–4,500 ·
+                     €9,000+)는 아래 상자의 수(EUR 2,000–5,000 · 5,000–20,000+)와
+                     **같은 칸을 다르게** 답했다(하한 4.4배) — A-720 이 「미결」로
+                     올려 둔 그 어긋남이다. 안 믿길 표를 고치는 대신 **지운다.**
+                     요금은 아래 「요금 구조」 한 군데서만 말한다.
+                     ☆ A-744 가 이 칸의 「Free」를 고친 기록은 대장에 남아 있다. -->
             </tbody>
         </table>
         </div>
 
-        <!-- PRICING TRANSPARENCY BOX -->
+        <!-- ★★ A-811(2026-12-02) — **두 층 구조** (승리님 결정)
+             여기 있던 「가격 투명성」 상자는 「ARCHINODE 는 €100, 유럽 디렉토리는
+             €2,000–5,000」을 나란히 놓아 **우리가 제일 싸다**고 말했다. 두 가지가
+             틀렸다:
+               ㄱ) 그 메시지는 **딜의 천장을 €100 으로** 만든다. SDM 예산을 한국으로
+                   돌릴 여력이 있는 브랜드에게 뒤따르는 모든 견적이 업셀로 읽힌다.
+               ㄴ) 「요금제 하나, 추가 요금 없음」·「공개, 균일, 모든 브랜드 동일」은
+                   서비스를 팔기 시작하면 **거짓이 된다.** 닻 문제만이 아니라
+                   정확성 문제였다.
+             ☆ 그래서 **두 층**으로 바꾼다 — 리스팅은 싸고 균일하며 셀프서비스,
+               서비스는 드는 일만큼 건별 견적. 각 층이 제 일을 한다.
+             ☆☆ 경쟁사 추정 요금은 **지웠다** — 같은 쪽에서 두 가지로 답하고 있었고
+               (A-720 미결), 출처가 「참여 브랜드 보고 기반 추정」이었다.
+             ☆☆☆ 글에 별표나 태그를 쓰지 않는다 — `data-ko` 는 `textContent` 로
+               들어가므로 그대로 보인다(B71-13). -->
         <div class="pricing-transparency">
-            <div class="pt-label" data-en="Pricing Transparency" data-ko="가격 투명성">Pricing Transparency</div>
-            <h3 data-en="What European design platforms cost — versus ARCHINODE" data-ko="유럽 디자인 플랫폼 비용 — ARCHINODE와 비교">What European design platforms cost — versus ARCHINODE</h3>
+            <div class="pt-label" data-en="How Pricing Works" data-ko="요금 구조">How Pricing Works</div>
+            <h3 data-en="Two layers: a flat listing fee, and services quoted per engagement" data-ko="두 층입니다 — 균일한 리스팅 요금, 그리고 건별로 견적하는 서비스">Two layers: a flat listing fee, and services quoted per engagement</h3>
             <div class="pt-table">
                 <div class="pt-row pt-head">
-                    <div data-en="Tier" data-ko="구분">Tier</div>
-                    <div data-en="Established European directories" data-ko="기존 유럽 디렉토리">Established European directories</div>
-                    <div data-en="ARCHINODE" data-ko="ARCHINODE">ARCHINODE</div>
+                    <div data-en="Layer" data-ko="층">Layer</div>
+                    <div data-en="What you get" data-ko="무엇을 받는가">What you get</div>
+                    <div data-en="Cost" data-ko="비용">Cost</div>
                 </div>
                 <div class="pt-row">
-                    <div data-en="Basic listing" data-ko="기본 입점">Basic listing</div>
-                    <div>EUR 2,000-5,000 / year</div>
-                    <div class="pt-highlight" data-en="First 3 months free, then EUR 10 / month or EUR 100 / year">First 3 months free, then EUR 10 / month or EUR 100 / year</div>
+                    <div data-en="Listing" data-ko="리스팅">Listing</div>
+                    <div data-en="Brand and product pages your own team manages through the brand portal, placement across the category tree and site search, enquiry, quotation, sample and BIM request forms on your pages, and every lead delivered to you with the project details the architect entered." data-ko="브랜드 쪽과 제품 쪽 — 브랜드 포털에서 직접 올리고 고칩니다. 카테고리·검색 노출, 문의·견적·샘플·BIM 요청 폼, 그리고 건축사가 적은 프로젝트 내용과 함께 전달되는 모든 리드.">Brand and product pages your own team manages through the brand portal, placement across the category tree and site search, enquiry, quotation, sample and BIM request forms on your pages, and every lead delivered to you with the project details the architect entered.</div>
+                    <!-- ☆ 가격 칸에는 data-ko 를 두지 않는다 — 이 쪽은 `<body data-langs="en">`
+                         으로 **영어 전용**이고, 「무료」 같은 말이 한국어로 소스에 실리면
+                         한국 바이어가 받는 HTML 에 **브랜드 요금이 번역돼** 실려 나간다
+                         (A-358·A-365). 원래 상자도 가격 칸만 data-en 하나였다. -->
+                    <div class="pt-highlight" data-en="EUR 10 / month or EUR 100 / year. First three months free, counted from the day we approve your brand.">EUR 10 / month or EUR 100 / year. First three months free, counted from the day we approve your brand.</div>
                 </div>
                 <div class="pt-row">
-                    <div data-en="Enhanced visibility" data-ko="강화 노출">Enhanced visibility</div>
-                    <div>EUR 5,000-20,000+ / year</div>
-                    <div class="pt-highlight" data-en="Included — one plan, no upsell" data-ko="기본 제공 — 요금제 하나, 추가 요금 없음">Included — one plan, no upsell</div>
-</div>
-<div class="pt-row">
-<!-- A-663 — 검수대장 -->
-<div data-en="Korean demand record" data-ko="한국 수요 기록">한국 수요 기록</div>
-<div data-en="Not offered" data-ko="제공하지 않음">제공하지 않음</div>
-<!-- A-342 · A-649 · A-663 — 검수대장 -->
-<div class="pt-highlight" data-en="Monthly — enquiries, which products they ask about, and what they cannot find here" data-ko="매달 — 문의 수, 어느 품목을 묻는지, 그리고 한국에서 못 찾아 소싱을 요청한 것">Monthly — enquiries, which products they ask about, and what they cannot find here</div>
-                </div>
-                <div class="pt-row">
-                    <div data-en="Pricing model" data-ko="가격 모델">Pricing model</div>
-                    <div data-en="Private, negotiated, revenue-based" data-ko="비공개, 협상형, 매출 기반">Private, negotiated, revenue-based</div>
-                    <div class="pt-highlight" data-en="Public, flat, identical for everyone" data-ko="공개, 균일, 모든 브랜드 동일">Public, flat, identical for everyone</div>
+                    <div data-en="Services" data-ko="서비스">Services</div>
+                    <div data-en="Korean specification data (CAD and BIM files, Korean-language spec sheets), a labelled Brand Article written by our editorial team, advertising placement in Korean architects' trade media, material database registration, a turnkey fair stand, and lead activation in the weeks after a fair." data-ko="한국 설계용 자료(CAD·BIM·한국어 시방서) · 저희 편집팀이 쓰는 라벨 붙은 브랜드 아티클 · 대한건축사협회 매체 광고 대행 · 자재 DB 등록 대행 · 박람회 부스 턴키 · 박람회 뒤 리드 활성화.">Korean specification data (CAD and BIM files, Korean-language spec sheets), a labelled Brand Article written by our editorial team, advertising placement in Korean architects' trade media, material database registration, a turnkey fair stand, and lead activation in the weeks after a fair.</div>
+                    <div class="pt-highlight" data-en="Quoted per engagement. You pay only for what you ask for.">Quoted per engagement. You pay only for what you ask for.</div>
                 </div>
             </div>
-            <p class="pt-note" data-en="Source: pricing benchmarks gathered from Italian industry feedback, June 2026. European directories do not publish rates - figures above are estimated ranges reported by participating brands." data-ko="출처: 2026년 6월 이탈리아 업계 피드백 기반 추정치. 유럽 디렉토리는 요금을 공개하지 않으며, 위 수치는 참여 브랜드 보고 기반 추정 범위입니다.">Source: pricing benchmarks gathered from Italian industry feedback, June 2026. European directories do not publish rates - figures above are estimated ranges reported by participating brands.</p>
+            <p class="pt-note" data-en="The listing fee is public and identical for every brand. Services are quoted on the work they take, so nothing is bundled into a price you did not ask for. One thing we do not sell: our magazine's own articles. We choose those, which is why Korean architects read them — what you can buy is a Brand Article, always labelled as sponsored, placed alongside that editorial." data-ko="리스팅 요금은 공개돼 있고 모든 브랜드에게 같습니다. 서비스는 드는 일만큼 건별로 견적하므로, 요청하지 않은 것이 요금에 묶이지 않습니다. 한 가지는 팔지 않습니다 — 매거진의 편집 기사입니다. 그것은 저희가 고릅니다. 그래서 한국 건축사가 읽습니다. 사실 수 있는 것은 라벨이 붙는 브랜드 아티클이고, 그 편집 기사 옆에 놓입니다.">The listing fee is public and identical for every brand. Services are quoted on the work they take, so nothing is bundled into a price you did not ask for. One thing we do not sell: our magazine's own articles. We choose those, which is why Korean architects read them — what you can buy is a Brand Article, always labelled as sponsored, placed alongside that editorial.</p>
         </div>
     </div>
 </section>
@@ -913,30 +921,63 @@ a { text-decoration: none; color: inherit; }
 
 <!-- CONSULTING CTA -->
 <!-- A-344 · A-649 — 검수대장 -->
+<!-- ★★ A-811(2026-12-02) — **층 2** (승리님 결정: 리스팅과 서비스를 가른다)
+     여기 있던 네 장 중 **「ARCHINODE 어워드」를 걷었다.** 「매년 각 카테고리
+     최고의 제품을 선정하는 어워드 프로그램입니다」라고 **현재형**으로 적혀
+     있었는데, 어워드 쪽도 응모 폼도 수상작도 **없다**(전수 확인: 그 이름은
+     about.html 과 이 쪽에만 있고, 매거진의 어워드 기사들은 전부 iF·레드닷 같은
+     **남의 어워드**다). 오늘 아침에 지운 「무료 24페이지 가이드」와 같은 종류다 —
+     없는 것을 있다고 말하면, 그 하나 때문에 나머지 모든 말이 의심받는다.
+     ☆ 승리님이 실제로 어워드를 시작하시면 그때 되돌리면 된다.
+     ☆☆ 「딜러 심사」·「딜러 모니터링」에는 **data-ko 가 아예 없었다** — 한국어로
+       보는 손님이 영문 두 장을 보고 있었다. 달았고, 한 장으로 묶었다.
+     ☆☆☆ 11-26 결정 1·2·3 의 상품을 여기 세운다: 한국 설계용 자료 패키지 ·
+       브랜드 아티클(라벨) · 협회 매체 광고 대행 · 자재 DB 등록 대행 · 박람회.
+       가격은 적지 않는다 — 건별 견적이고, 요금은 위 「요금 구조」 한 군데서만
+       말한다. -->
 <section class="services" id="brand-services">
   <div class="container">
     <!-- A-649 · A-653 — 검수대장 -->
     <h2 class="section-title" data-en="Brand Services" data-ko="브랜드 서비스">Brand Services</h2>
+    <p style="max-width:720px;margin:-8px auto 36px;text-align:center;color:var(--gray-700);line-height:1.75;" data-en="The second layer. None of these are bundled into the listing fee — each is quoted on the work it takes, and you take only what you need." data-ko="두 번째 층입니다. 어느 것도 리스팅 요금에 묶여 있지 않습니다 — 드는 일만큼 건별로 견적하고, 필요한 것만 가져가시면 됩니다.">The second layer. None of these are bundled into the listing fee — each is quoted on the work it takes, and you take only what you need.</p>
     <div class="services-grid">
       <div class="service-item">
-        <i class="fas fa-handshake"></i>
-        <h3 data-en="Dealership Screening">Dealership Screening</h3>
-        <p data-en="We verify and evaluate potential Korean dealers on behalf of global brands.">We verify and evaluate potential Korean dealers on behalf of global brands.</p>
+        <i class="fas fa-file-lines"></i>
+        <h3 data-en="Korean Specification Package" data-ko="한국 설계용 자료 패키지">Korean Specification Package</h3>
+        <p data-en="Korean building regulations require an architect to write a finish material's name, dimensions, material and texture into the drawings, and they carry professional liability for it. We prepare the Korean-language specification sheet, guidance on required test certificates, and CAD and BIM files organised for Korean practice — so your product can actually be written in." data-ko="한국 건축법 시행규칙은 건축사가 도면에 마감자재의 품명·규격·재질·질감을 기재하도록 하고, 그 책임을 건축사가 집니다. 한국어 시방서, 필요한 시험성적서 안내, 한국 실무에 맞게 정리한 CAD·BIM 파일을 준비해 드립니다 — 그래야 도면에 적힐 수 있습니다.">Korean building regulations require an architect to write a finish material's name, dimensions, material and texture into the drawings, and they carry professional liability for it. We prepare the Korean-language specification sheet, guidance on required test certificates, and CAD and BIM files organised for Korean practice — so your product can actually be written in.</p>
       </div>
       <div class="service-item">
-        <i class="fas fa-eye"></i>
-        <h3 data-en="Dealer Monitoring">Dealer Monitoring</h3>
-        <p data-en="Ongoing compliance monitoring for dealership agreements in Korea.">Ongoing compliance monitoring for dealership agreements in Korea.</p>
+        <i class="fas fa-newspaper"></i>
+        <h3 data-en="Brand Article" data-ko="브랜드 아티클">Brand Article</h3>
+        <p data-en="A sponsored article written by our editorial team in Korean, for Korean architects, and always labelled as sponsored. It sits alongside our magazine's own articles — which cannot be bought." data-ko="저희 편집팀이 한국 건축사를 향해 한국어로 쓰는 스폰서 기사이고, 언제나 라벨이 붙습니다. 돈으로 실리지 않는 매거진 편집 기사 옆에 놓입니다.">A sponsored article written by our editorial team in Korean, for Korean architects, and always labelled as sponsored. It sits alongside our magazine's own articles — which cannot be bought.</p>
       </div>
       <div class="service-item">
-        <i class="fas fa-calendar-check"></i>
+        <i class="fas fa-bullhorn"></i>
+        <h3 data-en="Architects' Media Advertising" data-ko="협회 매체 광고 대행">Architects' Media Advertising</h3>
+        <p data-en="Advertising space in the Korean Institute of Registered Architects' newspaper and its monthly journal. We handle the booking, the artwork specification and the schedule. Advertising space marked as advertising, not paid editorial." data-ko="대한건축사협회 건축사신문과 월간 「건축사」의 광고 지면입니다. 집행·규격·일정을 저희가 맡습니다. 기사가 아니라 광고로 명시된 자리입니다.">Advertising space in the Korean Institute of Registered Architects' newspaper and its monthly journal. We handle the booking, the artwork specification and the schedule. Advertising space marked as advertising, not paid editorial.</p>
+      </div>
+      <div class="service-item">
+        <i class="fas fa-database"></i>
+        <h3 data-en="Material Database Registration" data-ko="자재 DB 등록 대행">Material Database Registration</h3>
+        <p data-en="Korean specifiers search for materials in the building material information centre run by the architects' institute, where members download catalogues, spec sheets, details, certificates and CAD files. We register your products there and keep the entry current." data-ko="한국의 설계 결정권자는 대한건축사협회 건축자재정보센터에서 자재를 찾습니다 — 회원이 카탈로그·시방서·상세도·인증서·CAD 를 내려받는 자리입니다. 거기에 제품을 등록하고 갱신해 드립니다.">Korean specifiers search for materials in the building material information centre run by the architects' institute, where members download catalogues, spec sheets, details, certificates and CAD files. We register your products there and keep the entry current.</p>
+      </div>
+      <div class="service-item">
+        <i class="fas fa-store"></i>
+        <h3 data-en="Fair Stand, and the Weeks After" data-ko="박람회 부스, 그리고 그 뒤 몇 주">Fair Stand, and the Weeks After</h3>
+        <p data-en="Stand space and build, customs clearance of your freight, bilingual staff at the stand, and a written record of every enquiry. Then the part most brands lose: we work those cards in Korean, arrange the meetings worth arranging, and report back in English. A season report follows — what Korean buyers asked for that show." data-ko="부스 공간과 시공, 화물 통관, 현장의 2개 국어 인력, 그리고 받은 문의를 기억이 아니라 기록으로. 그다음이 대부분의 브랜드가 놓치는 자리입니다 — 그 명함을 한국어로 깨워 만날 만한 미팅을 잡고, 영문으로 보고해 드립니다. 그 회차에 한국 바이어가 무엇을 물었는지 리포트도 따라갑니다.">Stand space and build, customs clearance of your freight, bilingual staff at the stand, and a written record of every enquiry. Then the part most brands lose: we work those cards in Korean, arrange the meetings worth arranging, and report back in English. A season report follows — what Korean buyers asked for that show.</p>
+      </div>
+      <div class="service-item">
+        <i class="fas fa-certificate"></i>
         <h3 data-en="Korean Certification Support" data-ko="한국 인증 지원">Korean Certification Support</h3>
-        <p data-en="Guidance on Korean product certifications — KC mark, KS standards, eco-labels. We help you identify required certifications, connect with accredited testing labs, and prepare documentation." data-ko="한국 시장 진출에 필요한 인증을 지원합니다 — KC인증, KS규격, 환경표지. 필요한 인증 안내, 공인 인증기관 연결, 서류 준비 지원.">Guidance on Korean product certifications — KC mark, KS standards, eco-labels. We help you identify required certifications, connect with accredited testing labs, and prepare documentation.</p>
+        <p data-en="Guidance on Korean product certifications — KC mark, KS standards, eco-labels. We help you identify which certifications your category actually needs, connect you with accredited testing labs, and prepare the documentation." data-ko="한국 시장 진출에 필요한 인증을 지원합니다 — KC인증, KS규격, 환경표지. 품목에 실제로 필요한 인증을 가려 드리고, 공인 시험기관을 연결하고, 서류를 준비합니다.">Guidance on Korean product certifications — KC mark, KS standards, eco-labels. We help you identify which certifications your category actually needs, connect you with accredited testing labs, and prepare the documentation.</p>
       </div>
       <div class="service-item">
-        <i class="fas fa-trophy"></i>
-        <h3 data-en="ARCHINODE Awards" data-ko="ARCHINODE 어워드">ARCHINODE Awards</h3>
-        <p data-en="Annual awards celebrating the best products across every category." data-ko="매년 각 카테고리 최고의 제품을 선정하는 어워드 프로그램입니다.">Annual awards celebrating the best products across every category.</p>
+        <i class="fas fa-handshake"></i>
+        <!-- ☆ 「딜러」는 낱말만으로도 민감하다(SENSITIVE) — 영어 전용 쪽에서
+             한국어 번역을 소스에 실으면 한국 바이어가 받는 HTML 에 유통 전략이
+             실려 나간다. 원래 두 장도 data-ko 가 없었다. 그 까닭을 여기 적어 둔다. -->
+        <h3 data-en="Dealer Screening &amp; Monitoring">Dealer Screening &amp; Monitoring</h3>
+        <p data-en="We verify and evaluate potential Korean dealers on your behalf, and monitor compliance with dealership agreements once they are in place.">We verify and evaluate potential Korean dealers on your behalf, and monitor compliance with dealership agreements once they are in place.</p>
       </div>
     </div>
   </div>
