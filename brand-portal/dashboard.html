@@ -102,6 +102,12 @@ body { font-family: 'Inter', 'Noto Sans KR', sans-serif; background: var(--gray-
            background: #fff7ed; border: 1px solid #fed7aa; border-radius: 6px; padding: 10px 14px; word-break: keep-all; }
 
 .save-msg { display: inline-block; margin-left: 12px; font-size: 0.82rem; color: #15803d; opacity: 0; transition: opacity 0.3s; }
+/* B74-3 → 승리님 결정 2026-12-02: 「읽고 판단해야 하는 말」은 **사라지지 않는
+   자리**에 둔다. pNote 는 7초 뒤 사라져 주소를 옮겨 적을 수 없었다.
+   색은 이 저장소가 이미 쓰는 오류색(#c0392b, index.html:1512)만 쓴다 — 새 값을
+   지어내지 않는다. */
+.bp-keep-note { display: none; margin-top: 10px; font-size: 0.85rem; line-height: 1.6; color: #c0392b; }
+.bp-keep-note a { color: #c0392b; }
 .save-msg.show { opacity: 1; }
 
 /* PRODUCT LIST */
@@ -590,6 +596,13 @@ h1, h2, .section-card h2 {
                 <input type="file" id="certFile" accept="application/pdf,image/jpeg,image/png,image/webp">
             </div>
             <button type="button" class="btn btn-secondary" id="addCertBtn"><i class="fas fa-plus"></i> <span data-en="Add Certification" data-ko="인증서 추가">Add Certification</span></button>
+            <!-- B74-3 — 글을 JS 로 넣지 않는다(고정 문구 + 링크). 그래서 A-592 의
+                 「보이게 한 뒤 넣는다」 차례 문제가 아예 생기지 않고, innerHTML 도
+                 쓰지 않는다. JS 는 보이기/숨기기만 한다. -->
+            <p class="bp-keep-note" id="bpCertLeftoverNote" role="status" aria-live="polite" aria-atomic="true">
+                <span data-en="The certificate was not added, and the file you uploaded may still be on our server." data-ko="인증서가 등록되지 않았고, 올리신 파일이 서버에 남아 있을 수 있습니다.">인증서가 등록되지 않았고, 올리신 파일이 서버에 남아 있을 수 있습니다.</span>
+                <a href="mailto:office@archinode.org?subject=ARCHINODE%20-%20certificate%20file%20cleanup" data-en="Email us and we will remove it." data-ko="메일 주시면 치워 드립니다.">메일 주시면 치워 드립니다.</a>
+            </p>
         </div>
     </div>
 
@@ -1002,9 +1015,13 @@ async function bpCertCleanup(ref) {
 }
 function bpCertLeftover(removed) {
     const ko = document.documentElement.lang !== 'en';
+    /* B74-3(승리님 결정): 자세한 말과 메일 링크는 **사라지지 않는 줄**에 있다.
+       토스트에는 「거기를 보라」만 남긴다 — 7초에 읽을 수 있는 길이다. */
+    const note = document.getElementById('bpCertLeftoverNote');
+    if (note) note.style.display = removed ? 'none' : 'block';
     if (removed) return ko ? ' 올린 파일은 지웠습니다.' : ' The uploaded file has been removed.';
-    return ko ? ' 올린 파일은 서버에 남아 있을 수 있습니다 — office@archinode.org 로 알려 주시면 치워 드립니다.'   /* B74-11: 저장소의 다른 안내문은 모두 「로」다 */
-              : ' The uploaded file may still be on our server — email office@archinode.org and we will remove it.';
+    return ko ? ' 올린 파일이 남았을 수 있습니다 — 아래 빨간 안내를 보아 주세요.'
+              : ' The uploaded file may remain — see the note below.';
 }
 let brandData = null;
 
@@ -1486,6 +1503,9 @@ document.getElementById('addCertBtn').addEventListener('click', async () => {
          그대로 되돌린다. `setLangText` 가 단추 자신에 심는 data-en/ko 도 떼어낸다
          — 안 떼면 손님이 언어를 토글할 때 `applyLanguage` 가 되돌린 글을 다시
          「올리는 중...」으로 덮어쓴다. */
+    /* B74-3: 새로 누르면 지난 안내를 치운다 — 남는 줄이므로 직접 거둬야 한다. */
+    const leftoverNote = document.getElementById('bpCertLeftoverNote');
+    if (leftoverNote) leftoverNote.style.display = 'none';
     const btnHtml0 = btn.innerHTML;
     const btnEn0 = btn.getAttribute('data-en');
     const btnKo0 = btn.getAttribute('data-ko');

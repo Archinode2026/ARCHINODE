@@ -154,8 +154,17 @@
                '이 내용을 저장할 권한이 없거나 로그인이 만료되었습니다. 다시 로그인한 뒤 시도해 주세요.' ];
     }
     if (c === 'unavailable' || c === 'deadline-exceeded') {
-      return [ 'We could not reach the service. Check your connection and retry.',
-               '서비스에 닿지 못했습니다. 연결을 확인한 뒤 다시 시도해 주세요.' ];
+      /* ★★ B73-1(청동 73차) → **승리님 결정 2026-12-02: 「말만 고침」.**
+         이 띠가 뜬 뒤 **1.5초 안**에 손님이 다시 「저장」을 누르면, 던지기 차단이
+         제출을 막는데 `showThrottleNotice()` 의 비키기가 `preventDefault()` **뒤**에
+         있어 **까닭을 말하는 글이 하나도 뜨지 않는다.** 화면에 남는 것은 「다시
+         시도해 주세요」라고 적힌 이 띠뿐이고, 시킨 대로 눌렀는데 아무 일도
+         안 일어난다.
+         ☆ 바닥 한 자리의 임자를 다시 정하는 대신(그 길은 승리님이 보류하셨다)
+           **띠가 기다릴 시간을 말한다.** 말이 없어도 손님이 알게 되는 것이
+           요점이다 — 던지기 차단은 5초다. */
+      return [ 'We could not reach the service. Check your connection and retry in a few seconds.',
+               '서비스에 닿지 못했습니다. 연결을 확인하고 몇 초 뒤 다시 시도해 주세요.' ];
     }
     /* ★★ B70-1ㄷ(청동 70차) — **시간 제한은 「안 됐다」가 아니라 「모른다」다.**
        `archinodeWithTimeout` 은 `Promise.race` 로 15초에 던지는데, **진 쪽의
@@ -173,8 +182,9 @@
                '서비스가 제때 답하지 않아 저장됐는지 확인하지 못했습니다. '
                + '다시 시도하기 전에 화면을 새로 고쳐 확인해 주세요.' ];
     }
-    return [ 'We could not save your change. Nothing was saved — please retry.',
-             '변경을 저장하지 못했습니다. 저장된 것은 없습니다 — 다시 시도해 주세요.' ];
+    /* B73-1(승리님 결정): 여기도 「몇 초 뒤」 — 위 갈래와 같은 까닭이다. */
+    return [ 'We could not save your change. Nothing was saved — please retry in a few seconds.',
+             '변경을 저장하지 못했습니다. 저장된 것은 없습니다 — 몇 초 뒤 다시 시도해 주세요.' ];
   }
 
   /* 시간 제한이었나 — 부르는 쪽이 「모른다」와 「안 됐다」를 가려 쓸 수 있게. */
