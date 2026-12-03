@@ -398,7 +398,26 @@ fadeEls.forEach(el => fadeObserver.observe(el));
     if (_artTimer) { clearTimeout(_artTimer); _artTimer = null; }
     if (loading) loading.style.display = 'none';
   }
-  if (!grid || typeof db === 'undefined') return;
+  /* ★★★ A-831(브론즈 78차 상-2): 이 줄이 **조용히 되돌아갔다.**
+     이 되돌림은 아래 `_artTimer = setTimeout(…, 12000)` 을 **거는 줄보다 앞**이다.
+     그래서 Firebase SDK 가 아예 안 내려오는 길(사내 방화벽·광고 차단기·gstatic
+     차단 — A-609 가 적은 바로 그 경우)에서는 **타이머도 안 걸리고 `artSettle()`
+     도 안 불려**, 「아티클을 불러오는 중…」 바람개비가 **끝까지 돈다.** 오류
+     상자(`#articlesErrorState`)도, 빈 상태도 안 뜬다.
+     ☆ 덮개도 없었다: 이 쪽은 `loading-watchdog.js` 를 **싣지 않고**, 실어도 못
+       잡는다 — 감시견이 찾는 id 는 `loadingScreen`·`loadingState`·`profileLoading`
+       셋뿐인데(`loading-watchdog.js:26`) 이 쪽 바람개비는 `#articlesLoading` 이다.
+       `brands.html:465` 가 **자기 쪽에 대해 적어 둔 그 지적이 이 쪽에만 안 왔다.**
+     ☆☆ `!db`(null)도 함께 본다 — A-830 에서 `typeof null === 'object'` 라
+       `typeof` 방어막이 null 을 못 거르는 것을 라이브로 확인했다. `db` 가 아직
+       선언조차 안 됐을 수 있으므로 `typeof` 를 **먼저** 본다(firebase-config.js:29). */
+  if (!grid) { artSettle(); return; }          // 그릇이 없으면 바람개비만 멈춘다
+  if (typeof db === 'undefined' || !db) {
+    /* `showError` 는 함수 선언이라 끌어올려져 여기서 부를 수 있다 —
+       바람개비를 멈추고 타이머를 끄고 오류 상자를 띄운다. */
+    showError(new Error('firestore-unavailable'));
+    return;
+  }
   function esc(s){ return (s||'').toString().replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
   /* A-218 / R-003: esc 는 `&<>"` 만 바꾼다 — `javascript:` 에는 그 글자가 없어
      그대로 통과해 src 에 들어갔다(실측). URL 은 스킴을 따로 봐야 한다. */

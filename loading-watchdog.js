@@ -22,7 +22,14 @@
  * 즉시 실패를 알리려면: `window.archinodeLoadingFailed()` 를 부른다.
  */
 (function () {
-  var IDS = ['loadingScreen', 'loadingState', 'profileLoading'];
+  /* ★ A-831: 명단을 고쳤다. `profileLoading` 은 **어느 쪽에도 없는 죽은 항목**
+     이었다(저장소 전수 확인: 주석 4곳에만 이름이 남아 있고 요소는 0개).
+     그 자리에 **진짜 감시가 없던** `bdLoading`(`products/bim-download.html`)을
+     넣는다 — 그 쪽은 감시견도, 자기 타이머도 없어서 바람개비가 끝까지 돌 수
+     있었다. ☆ 이제 `tools/check-spinner-watch.py`(검사 103번째)가 **양쪽으로**
+     센다: 명단의 항목이 실제로 쓰이는지, 그리고 바람개비마다 끄는 길이 있는지.
+     그래서 이 명단은 다시 죽은 이름을 품을 수 없다. */
+  var IDS = ['loadingScreen', 'loadingState', 'bdLoading'];
   var WAIT = 12000;   // 느린 회선에서 멀쩡한 화면을 망치지 않을 만큼 넉넉하게
   var done = false;
 

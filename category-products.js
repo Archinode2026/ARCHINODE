@@ -191,6 +191,13 @@
             setTimeout(loadProducts, 500);
             return;
         }
+        /* ★ A-831: `db === null` 은 **다른 처방이 맞다.** `undefined` 는 「아직
+           내려오는 중」이라 기다리는 것이 옳지만, `null` 은 `firebase-config.js:42`
+           가 **이 쪽에 Firestore SDK 가 없다**고 적어 둔 것이어서 12초를 기다려도
+           영원히 안 바뀐다 — 곧바로 끊는다. (지금 카테고리 79쪽은 누락 0 이라
+           이 길로 오지 않는다. A-830 에서 매거진 132쪽이 정확히 이 모양으로
+           터진 것을 봤으므로 미리 둔다.) */
+        if (!db) { cpFail('firestore not loaded on this page (db=null)'); return; }
 
         try {
             /* A-688: 제품 상태만 보면 **내려간 브랜드의 물건이 그대로 걸린다.**
