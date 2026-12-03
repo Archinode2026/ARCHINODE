@@ -35,12 +35,32 @@ exports.handler = async function (event) {
     params.append('secret', secret);
     params.append('response', token);
 
-    const resp = await fetch('https://www.google.com/recaptcha/api/siteverify', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: params.toString()
-    });
-    const data = await resp.json();
+    /* ★★ A-829: 구글 호출에 **시간 제한을 둔다.**
+       왜: 이 호출을 기다리는 사람은 **단추를 누른 손님**이다. 제한이 없으면 구글이
+       느려질 때 Netlify 플랫폼 제한(10초)까지 매달리고, 그 동안 단추는 「확인
+       중...」에 머문다. 플랫폼이 먼저 끊으면 우리 `catch` 가 돌지 못해 손님은
+       `upstream-error` 대신 **아무 답도 못 받는다** — A-802 가 달아 둔
+       「office@archinode.org 로 알려 주세요」 안내문도 못 본다.
+       ☆ 같은 처방이 `sitemap-live.js`·`dynamic-meta.js` 에는 `FETCH_MS` 로 이미
+       있었다. **처방이 한쪽에만 간 자리**다(A-730·A-828 과 같은 모양) — 그리고
+       하필 손님이 기다리는 쪽에 없었다.
+       ☆☆ 5초: siteverify 는 보통 300ms 안에 온다. 10초 플랫폼 제한보다 넉넉히
+       앞서 끊어, 우리가 **제대로 된 502 와 안내문**을 돌려줄 틈을 남긴다. */
+    const FETCH_MS = 5000;
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), FETCH_MS);
+    let data;
+    try {
+      const resp = await fetch('https://www.google.com/recaptcha/api/siteverify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: params.toString(),
+        signal: ac.signal
+      });
+      data = await resp.json();
+    } finally {
+      clearTimeout(timer);     // 끊긴 길에도 타이머를 남기지 않는다
+    }
 
     // reCAPTCHA v3: success(토큰 유효) + score(0.0~1.0, 높을수록 사람일 가능성 큼) + action(요청한 액션과 일치해야 함)
     if (!data.success) {
