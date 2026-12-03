@@ -89,6 +89,20 @@ NOISE = re.compile(
     r"|\b1372\b|소비자상담센터|한국소비자원"
     r"|\d+ ?(?:px|ms|KB|MB|MiB)\b")
 
+# ★★ A-822(2026-12-03, 승리님 결정) — **모든 서비스는 프로젝트 단위다.**
+#   「우리 사이트에서 시간당 금액을 받는 서비스는 없어 다 프로젝트 단위야.」
+#   그 전날 내가 모집 자료에 「per hour」를 적었다 — 승리님이 말한 시간당
+#   100유로는 **내가 원가를 따져 물은 질문의 답**이었고 고객 가격이 아니었다.
+#   내부 계산을 고객 값으로 옮겨 적는 일은 숫자가 틀린 것(A-815)·출처를 지어낸
+#   것(A-816)과 같은 뿌리다: **내가 적은 것이 어디서 왔는지 안 따진 것.**
+#   그래서 공개 쪽에 시간당 요금이 들어오면 운다. 숫자나 통화가 가까이
+#   있을 때만 센다 — 「시간 단위로 바뀐다」 같은 보통 말에는 울지 않는다.
+HOURLY = re.compile(
+    r'(?:시간당|시간 ?단위 ?요금|per hour|an hour|hourly rate|/ ?hr\b)'
+    r'[^.。\n]{0,24}(?:[$€₩]|USD|EUR|KRW|\d)'
+    r'|(?:[$€₩]\s?[\d,]+|(?:USD|EUR|KRW)\s?[\d,]+|\d[\d,]*\s?(?:원|만원))'
+    r'[^.。\n]{0,24}(?:시간당|per hour|an hour|hourly|/ ?hr\b)', re.I)
+
 ATTR = re.compile(r'data-(?:en|ko)(?:-html)?="([^"]{20,})"')
 # ★★ 브론즈 75차(3-B)가 찾은 더 큰 구멍: **`<meta>` 의 `content` 를 안 봤다.**
 #   그게 **구글 검색 결과와 공유 카드에 그대로 뜨는 글**이다 — 쪽을 열지 않아도
@@ -281,6 +295,15 @@ def main():
             if inner:
                 cites.add(inner)
         for n, claim in candidates(text):
+            # ★ 시간당 요금은 **잡음 걸러내기보다 먼저** 본다. `NOISE` 는
+            #   `EUR ?\d` 를 「우리가 정한 요금」으로 넘기는데, 시간당 요금은
+            #   바로 그 꼴로 들어온다 — 먼저 걸러지면 영원히 안 보인다.
+            #   (처음엔 뒤에 뒀고, 깨뜨려 보니 영문 `EUR 100 per hour` 가
+            #    조용히 통과했다. 막는 자를 면제 뒤에 두면 막지 못한다.)
+            if HOURLY.search(claim):
+                unregistered.setdefault(
+                    '[시간당 요금] ' + claim, []).append('%s:%d' % (rel, n))
+                continue
             if NOISE.search(claim):
                 continue
             kinds = []
