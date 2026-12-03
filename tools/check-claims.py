@@ -81,6 +81,13 @@ NUM = re.compile(
     #   없어서 위 어느 갈래에도 안 걸렸다 — 승인 브랜드 0개인데 「50개국」이
     #   출처 없이 공개돼 있었다. `+` 는 **그 자체로 주장의 모양**이다(「이상」).
     r"|\b\d+\s?\+"                        # 50+ · 13+ · 100 +
+    # ★ A-839: **경력·연수 주장**도 수다. 「10년 이상」이 대장에 등록돼 있는데
+    #   `NUM` 의 어느 갈래에도 안 걸렸다 — 쉼표도 `%` 도 단위(만·억·조·명)도 없고
+    #   다섯 자리도 아니다. 경력은 **출처가 필요한 전형적인 주장**이라 따로 본다.
+    #   좁게 센다(「이상·경력·차」가 붙은 꼴만) — 그냥 「2026년」까지 세면 기사와
+    #   법조문에서 소리만 커진다.
+    r"|\b\d+\s?년\s?(?:이상|경력|차)"
+    r"|\b\d+\+?\s?(?:years?|yrs?)\s?(?:of|\+)?"
     r"|\d[\d,]*\s?(?:명|개사)\b", re.I)
 
 NOISE = re.compile(
@@ -288,11 +295,21 @@ def main():
     unregistered = {}
     seen_keys = set()
     scanned = 0
+    # A-839: 열쇠가 **쪽에 글자로 있는지**를 따로 센다 — 「후보로 안 잡힌다」와
+    #   「아예 없다」는 다음에 할 일이 다르다(앞은 이 검사의 사각지대, 뒤는 걷힌 것).
+    all_public_text = []
     for rel in pages():
         if rel.split('/')[0] in EDITORIAL_DIRS or rel in EDITORIAL_PAGES:
             continue
         text = io.open(os.path.join(ROOT, rel), encoding='utf-8').read()
         scanned += 1
+        # ★★ A-839: **주석을 걷고 모은다.** 처음엔 날글을 그대로 넣었더니,
+        #   걷힌 문장을 **설명하는 주석**(「A-823 이 이 최상급을 걷었다」 같은 줄)
+        #   때문에 그 열쇠가 「쪽에 있다」로 셌다 — 정반대로 틀린 말이 된다.
+        #   이 세션에서 주석에 속은 네 번째 자리다(A-827 블록 주석 끊김 ·
+        #   A-835 검증 스크립트 · A-838 안내문 · 여기). 규칙은 하나다:
+        #   **세기 전에 주석을 걷어라.**
+        all_public_text.append(unesc(re.sub(r'<!--[\s\S]*?-->', ' ', text)))
         # `<cite>` 는 숫자가 없어도 전부 후보다 — 출처를 말하는 자리이므로
         cites = set()
         for cm in CITE_TAG.finditer(re.sub(r'<!--.*?-->', '', text, flags=re.S)):
@@ -321,16 +338,26 @@ def main():
             if not kinds:
                 continue
             hit = None
+            matched_all = []
             for r in rows:
-                for key in r['열쇠']:
-                    if key in claim:
-                        hit = key
-                        break
-                if hit:
-                    break
-            if hit:
-                seen_keys.add(hit)
-            else:
+                matched = [key for key in r['열쇠'] if key in claim]
+                if matched:
+                    matched_all.extend(matched)
+                    if hit is None:
+                        hit = matched[0]
+                    # ★ A-839: **맞은 줄의 형제 열쇠도 함께** 본 것으로 센다.
+                    #   전에는 첫 열쇠에서 `break` 해서, 한 문장에 두 수가 든 줄
+                    #   (예: 「전체 주택의 27.0%, 전체 아파트의 33.1%」)의 둘째
+                    #   열쇠가 **영원히 「안 보이는 열쇠」**로 남았다. 그 목록을 보고
+                    #   「주장이 사라졌다」고 읽어 대장 줄을 지우면 공개 쪽의 주장이
+                    #   **출처를 잃는다.**
+            # ★★ A-839: 한 문장에 **서로 다른 줄의 열쇠**가 들어 있을 수 있다 —
+            #   `about.html` 의 미션 한 문장에 「세계 최고」(한 줄)와
+            #   「definitive platform」(다른 줄)이 같이 있었다. 줄 하나에서 `break`
+            #   하면 다른 줄의 열쇠가 영원히 「안 보인다」로 남는다. **문장에 든
+            #   모든 열쇠를 다 센다** — 등록 여부는 어느 한 줄만 맞아도 통과다.
+            seen_keys.update(matched_all)
+            if not hit:
                 unregistered.setdefault(claim, []).append('%s:%d' % (rel, n))
 
     # ★★ 저널리즘과 **공용 껍데기**를 가른다. 「기사 안에 있으면 넘긴다」만 쓰면
@@ -365,10 +392,21 @@ def main():
     stale = [k for k in all_keys if k not in seen_keys]
     print('\n검사함  공개 쪽 %d개 · 대장 %d줄 · 열쇠 %d개 중 %d개가 공개 쪽에서 보인다'
           % (scanned, len(rows), len(all_keys), len(seen_keys)))
+
+    all_public_text = '\n'.join(all_public_text)
     if stale:
-        print('참고    안 보이는 열쇠 — %s' % ', '.join(stale))
-        print('        (걷은 문장의 줄이 남았거나, 열쇠가 마크업 밖에 있을 수 있다. '
-              '이것만으로는 울지 않는다)')
+        present = [k for k in stale if k in all_public_text]
+        gone = [k for k in stale if k not in all_public_text]
+        if present:
+            print('참고    쪽에는 **있는데** 후보로 안 잡히는 열쇠 — %s' % ', '.join(present))
+            print('        → 주장은 **살아 있다.** 이 검사가 그 문장을 후보로 안 집는다는 뜻이다'
+                  '(숫자도 최상급도 인용도 아닌 꼴). **대장 줄을 지우지 마라** — '
+                  '지우면 공개 쪽의 주장이 출처를 잃는다. 이것이 이 검사가 **못 보는 자리**다')
+        if gone:
+            print('참고    어느 공개 쪽에도 **없는** 열쇠 — %s' % ', '.join(gone))
+            print('        → 문장을 걷었거나 비공개 쪽으로 옮겼을 수 있다. 대장 줄의 비고를 '
+                  '확인하라(걷은 것은 그렇게 적혀 있다)')
+        print('        (둘 다 이것만으로는 울지 않는다)')
 
     n = len(unregistered) + len(bad)
     if n:
