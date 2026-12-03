@@ -6,8 +6,14 @@
    ★ DOMPurify.sanitize(marked.parse(md)) 필수 — 리포 안 파일이어도 원칙(리스크 4). 두 라이브러리는
      dashboard.html <head> 에서 자체 호스팅으로 싣는다(assets/vendor/, marked 12.0.2 · dompurify 3.1.6).
      A-032 에서 cdnjs 에서 옮겼다 — 같은 출처라 SRI 가 필요 없다. 없으면 렌더하지 않고 안내.
-   ★ docs/ 가 GitHub Pages 에 공개 서빙되는 사실(검수대장 A-012, 한울님 결정 대기)을 이용할 뿐 새로 여는 게 아니다.
-     비공개로 결정되면 settings/regulations(어드민이 md 붙여넣기)로 바꾼다 — 이번엔 안 한다.
+   ◀◀ 이 전제는 **지금 틀렸다**(A-838, 2026-12-04 정정). 당시엔 docs/ 가 GitHub Pages 에 공개
+     서빙된다는 전제로 지었는데, 그 뒤 ⓐ 사이트가 Netlify 로 옮겼고 ⓑ A-126/A-285 보안 수정이
+     `_redirects` 에 `/docs/* → /404.html 404!` **force 규칙**을 넣었다. 그래서 이 화면의 세 탭은
+     **라이브에서 구조적으로 열리지 않는다** — 파일이 없는 게 아니라 일부러 막혀 있다
+     (A-658, `tools/check-fetch-redirects.py` 가 지키고 있다. 라이브 실측 2026-12-04: 404 확인).
+     보안 쪽이 맞고 이 뷰어의 **접근 방식**이 틀렸다. 화면을 뗄지, 인증 확인 함수로 서빙할지,
+     settings/regulations(어드민이 md 붙여넣기)로 바꿀지는 **승리님 결정 대기**다.
+     그 결정이 나기 전까지 **적어도 까닭은 바르게 말한다** — 아래 `reg_load` 참고.
    목차: 렌더된 h2/h3 에서 뽑는다. 앵커 = 소문자·마침표 제거·공백→하이픈. 링크 클릭은 JS 로 스크롤
      (location.hash 를 바꾸면 admin-nav.js 의 해시 라우터가 대시보드로 보내 버린다).
    ★ 전역 `var`/`function` 만 (const/let 전역 금지). 접두어 reg_. 파일 목록 3개 고정(정적 호스팅은 디렉터리 목록 없음).
@@ -95,7 +101,26 @@ function reg_load(f) {
         console.error('[regulations] fetch failed', f.path, err);
         if (reg_state.tab !== f.key) return;
         var tail = ' — ' + f.path + ' (' + ((err && err.message) || '') + ')';   // A-215 — 짝으로 넘긴다
-        reg_msg('Could not load file' + tail, '파일을 불러오지 못했습니다' + tail, true);
+        /* ★ A-838: 404 는 **파일이 없다는 뜻이 아니다.** `_redirects` 가 `/docs/*` 를
+           force 404 로 막고 있어서(A-126/A-285 보안 결정), 파일이 저장소에 멀쩡히
+           있어도 라이브에서는 404 가 나간다. 전에는 「파일을 불러오지 못했습니다
+           (HTTP 404)」만 떠서 **까닭을 틀리게 짐작하게** 했다 — 보는 사람은 파일이
+           사라진 줄 안다. 막힌 것과 없는 것은 **다음에 할 일이 다르다.** */
+        var blocked = /HTTP 404/.test((err && err.message) || '')
+                   && f.path.indexOf('../docs/') === 0;
+        if (blocked) {
+            /* ☆ 문구에서 막힌 경로를 **글자 그대로** 적지 않는다 — 그 안의
+               슬래시-별표가 `check-comment-blinders.py`(A-775)를 울린다. 주석 걷는
+               도구의 눈을 가리기 때문이다. 이 세션에서 세 번째로 밟은 함정이라
+               면제 대신 **말로** 쓴다(A-822·A-827·A-835 와 같은 결정). */
+            reg_msg('Internal docs are deliberately not served on the web '
+                    + '(security: the docs folder is blocked). '
+                    + 'Read them in the repository under docs/.' + tail,
+                    '내부 문서는 보안상 웹에 서빙하지 않습니다(docs 폴더를 막아 둡니다). '
+                    + '저장소의 docs/ 에서 보세요.' + tail, true);
+        } else {
+            reg_msg('Could not load file' + tail, '파일을 불러오지 못했습니다' + tail, true);
+        }
     });
 }
 
