@@ -279,16 +279,70 @@ else:
 # ── 2) 폼의 maxlength 가 규칙 상한 이하인지 ────────────────────────────────
 FORMS = {
     'brands/view.html':      {'rfqName': 'name', 'rfqCompany': 'company', 'rfqEmail': 'email', 'rfqMessage': 'message'},
+    # ★★ A-821 — 값은 `'키'` 또는 `('키', 이 폼에 맞는 상한)` 이다.
+    #   `CAPS` 는 규칙 전체에서 **같은 이름의 최솟값**을 모은다(:207). 그래서
+    #   `projectType` 처럼 **컬렉션마다 상한이 다른** 이름은 최솟값으로 재면
+    #   넉넉한 쪽 폼을 **잘못 운다** — leads 는 200(:139), bim-requests 는 100(:1086).
+    #   그 자리만 상한을 적어 둔다. 적지 않으면 최솟값으로 잰다(안전한 쪽).
     'products/view.html':    {'rfqName': 'name', 'rfqCompany': 'company', 'rfqEmail': 'email', 'rfqMessage': 'message',
                               'rfqShipping': 'shippingAddress',
+                              # 리드 쪽 세 칸 — 새 눈(2-b)이 켜지자 바로 찾았다.
+                              # maxlength 는 이미 맞게 박혀 있었지만 **표에 없어서
+                              # 아무도 확인하지 않는 칸**이었다.
+                              'rfqProjectName': ('projectName', 200),
+                              'rfqProjectType': ('projectType', 200),
+                              'rfqProjectTimeline': ('projectTimeline', 200),
                               'bimName': 'name', 'bimCompany': 'company', 'bimTitle': 'title', 'bimEmail': 'email',
-                              'bimPhone': 'phone', 'bimProjectName': 'projectName'},
+                              'bimPhone': 'phone', 'bimProjectName': 'projectName',
+                              # ★ A-821(브론즈 76차 A-3): 이 셋이 **빠져 있었다.**
+                              #   규칙은 각각 100자로 묶는데 폼에 `maxlength` 가 없어
+                              #   100자를 넘기면 신청이 통째로 거부되고, 손님은 어느
+                              #   칸인지 모른 채 자료 신청을 잃었다. 아래 [표] 검사가
+                              #   이제 **표에 없는 칸 자체를** 운다.
+                              'bimProjectType': 'projectType',
+                              'bimProjectTimeline': 'projectTimeline',
+                              'bimProjectScale': 'projectScale'},
     'sourcing-inquiry.html': {'srcName': 'name', 'srcCompany': 'company', 'srcEmail': 'email', 'srcMessage': 'message'},
 }
+# ── 2-b) ★ 표 자신이 빠뜨리지 않았는지 ────────────────────────────────────
+# A-821(브론즈 76차 A-3): 위 `FORMS` 는 **손으로 고른 표**다. 그래서 A-722 가
+# 규칙에 `projectType`·`projectTimeline`·`projectScale` 을 더했을 때 BIM 폼의
+# 그 세 칸이 표에 안 들어왔고, **어느 검사기도 보지 않는 자리**가 됐다.
+# 손으로 고른 명부는 늘 뒤처진다(A-348·A-367·A-393·A-694 가 같은 실패를 적었다).
+# 그래서 표를 고치는 데서 멈추지 않고, **표에 없는 칸이 생기면 울게** 한다:
+# 같은 폼의 같은 접두(rfq·bim·src)를 쓰는 글자 입력칸은 전부 표에 있어야 한다.
+# 쓰기에 **안 들어가는** 칸 — 까닭과 함께 적는다(빈 명부는 다시 구멍이 된다)
+NOT_WRITTEN = {
+    'rfq_hp', 'bim_hp', 'src_hp',   # 허니팟: 비어 있어야 통과하는 칸이라 길이 상한이 뜻이 없다
+}
+TEXTISH = re.compile(
+    r'<(?:textarea\b[^>]*|input\b(?![^>]*\btype="(?:checkbox|radio|hidden|file|submit|button|image|reset)")[^>]*)'
+    r'\bid="([A-Za-z0-9_]+)"', re.I)
+for rel, fields in FORMS.items():
+    src = io.open(os.path.join(ROOT, rel), encoding='utf-8').read()
+    src_nc = re.sub(r'<!--.*?-->', '', src, flags=re.S)
+    prefixes = set()
+    for fid in fields:            # 값이 튜플이어도 열쇠만 쓰므로 그대로 둔다
+        m = re.match(r'^[a-z]+', fid)
+        if m:
+            prefixes.add(m.group(0))
+    for fid in set(TEXTISH.findall(src_nc)):
+        if fid in fields or fid in NOT_WRITTEN:
+            continue
+        pre = re.match(r'^[a-z]+', fid)
+        if pre and pre.group(0) in prefixes:
+            errors.append('[표] %s 의 입력칸 %s 가 이 검사기의 FORMS 표에 없다 — '
+                          '규칙에 상한이 있으면 아무도 안 보는 칸이 된다. 표에 올리거나, '
+                          '쓰기에 안 들어가는 칸이면 그 까닭을 주석으로 적어라' % (rel, fid))
+
 checked = 0
 for rel, fields in FORMS.items():
     src = io.open(os.path.join(ROOT, rel), encoding='utf-8').read()
-    for fid, key in fields.items():
+    for fid, spec in fields.items():
+        if isinstance(spec, tuple):
+            key, cap_override = spec
+        else:
+            key, cap_override = spec, None
         m = re.search(r'<(?:input|textarea)\b[^>]*\bid="' + re.escape(fid) + r'"[^>]*>', src)
         if not m:
             errors.append('[폼] %s 에 입력칸 %s 가 없다 — 칸 이름이 바뀌었나' % (rel, fid))
@@ -299,12 +353,15 @@ for rel, fields in FORMS.items():
                           '손님은 모른다' % (rel, fid))
             continue
         checked += 1
-        cap = CAPS.get(key)
+        cap = cap_override if cap_override is not None else CAPS.get(key)
         if cap is not None and int(ml.group(1)) > cap:
             errors.append('[폼] %s / %s 의 maxlength=%s 가 규칙 상한 %d 보다 크다 — '
                           '다 쓰고 나서 거부당한다' % (rel, fid, ml.group(1), cap))
-if checked < 19:
-    errors.append('[자기검사] maxlength 를 %d칸만 확인했다(19칸이어야 한다)' % checked)
+BASELINE_FIELDS = 25
+if checked != BASELINE_FIELDS:
+    errors.append('[자기검사] maxlength 를 %d칸 확인했다 — 깔축은 %d칸이다. '
+                  '칸을 늘렸으면 이 수를 같이 올려라(줄었으면 눈이 좁아진 것이다)'
+                  % (checked, BASELINE_FIELDS))
 
 # ── 3) 읽기 규칙 (A-486) ───────────────────────────────────────────────────
 bare = re.findall(r'allow read:[^;]*?resource\.data\.status\s*==', rules_code, re.S)

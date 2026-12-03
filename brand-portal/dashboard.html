@@ -180,6 +180,16 @@ body { font-family: 'Inter', 'Noto Sans KR', sans-serif; background: var(--gray-
 .inbox-type { display: inline-block; padding: 3px 10px; border-radius: 4px; font-size: 0.7rem; font-weight: 700; background: #f3f4f6; color: var(--gray-700); white-space: nowrap; }
 .status-assigned { background: #ede9fe; color: #5b21b6; }
 .status-contacted { background: #d1fae5; color: #065f46; }
+/* ★ A-821(브론즈 76차 A-6) — `.status-shipped` 가 **어디에도 없었다.** A-722 가
+   `shipped` 를 상태에 더했는데, 포털은 딱지 클래스를 `'status-' + status` 로
+   **이어 붙여 만들기 때문에**(:2718) 이름이 소스에 글자로 존재하지 않고,
+   `check-css-classes.py` 는 「정의 없는 클래스」를 세면서도 **이어 붙여 만드는
+   이름은 못 본다**(A-530: 검사기는 무엇을 안 보는지 적어 둬야 한다).
+   그래서 「발송함」 딱지만 테두리·배경 없이 맨 글자로 떴다. 어드민은 같은
+   상태를 `.status-approved` 를 **빌려** 칠한다(`view-leads.js:41`) — 두 쪽이
+   같은 규칙을 다르게 적은 자리다. 여기서는 제 색을 준다: 보냈다는 것은
+   연락함과 종료 사이의 **진행 중**이므로 파란 쪽으로 둔다. */
+.status-shipped { background: #dbeafe; color: #1e40af; }
 .status-closed { background: #e5e7eb; color: #374151; }
 .inbox-overlay { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); z-index: 1000; align-items: center; justify-content: center; }
 .inbox-overlay.show { display: flex; }
@@ -842,7 +852,7 @@ h1, h2, .section-card h2 {
     <div class="tab-content" id="tab-inbox">
         <div class="section-card">
             <h2><i class="fas fa-inbox"></i> <span data-en="Lead Inbox" data-ko="리드 인박스">Lead Inbox</span></h2>
-            <p class="inbox-intro" data-en="Leads that ARCHINODE assigned to your brand. Open one to see the full message, then update the status once you have contacted the customer (Assigned → Contacted → Closed)." data-ko="ARCHINODE 가 귀사에 배정한 리드입니다. 열어서 본문을 확인하고, 고객에게 연락한 뒤 상태를 바꿔 주세요 (배정됨 → 연락함 → 종료).">Leads that ARCHINODE assigned to your brand. Open one to see the full message, then update the status once you have contacted the customer (Assigned → Contacted → Closed).</p>
+            <p class="inbox-intro" data-en="Leads that ARCHINODE assigned to your brand. Open one to see the full message, then update the status once you have contacted the customer (Assigned → Contacted → Shipped → Closed)." data-ko="ARCHINODE 가 귀사에 배정한 리드입니다. 열어서 본문을 확인하고, 고객에게 연락한 뒤 상태를 바꿔 주세요 (배정됨 → 연락함 → 발송함 → 종료).">Leads that ARCHINODE assigned to your brand. Open one to see the full message, then update the status once you have contacted the customer (Assigned → Contacted → Shipped → Closed).</p>
             <div class="inbox-msg" id="inboxMsg"></div>
             <div style="overflow-x:auto;">
                 <table class="inbox-table">
@@ -2636,7 +2646,14 @@ function showSaveMsg(id) {
 // 정본: docs/회의/2026-09-12-구현계약서-어드민개편.md 3장 4a · 4-3절 · 6장 리스크 8·11
 // 조회: where('brandId','==',uid) 만 — orderBy 를 붙이면 brandId+createdAt 복합 색인이 필요해진다(리스크 8). 정렬은 클라이언트.
 // 수정: update 가 보내는 키는 정확히 status·brandNote·history·updatedAt 4개 — firestore.rules leads hasOnly 와 일치.
-//       brandId·adminNote·type 은 바꾸는 UI 자체가 없다. 상태는 assigned→contacted→closed 앞으로만.
+//       brandId·adminNote·type 은 바꾸는 UI 자체가 없다. 상태는 assigned→contacted→shipped→closed 앞으로만.
+//       ☆ A-821(브론즈 76차 A-2): A-722 가 `shipped` 를 더하면서 **코드 세 자리는
+//         고쳤는데 차례를 글로 적은 다섯 자리를 두고 갔다.** 그중 둘이 브랜드가
+//         읽는 글이었다(이 쪽 INBOX 안내문 · for-brands 공개 안내). 샘플을 보낸
+//         브랜드가 안내문대로 「연락함 → 종료」만 찾으면 「발송함」을 안 쓰고,
+//         그러면 A-722 가 만든 까닭 — 「브랜드가 보냈는지 아무도 모르면 기다리는
+//         건축사에게 승리님이 할 말이 없다」 — 가 그대로 되살아난다.
+//         **리드가 사라지는 게 아니라 리드의 상태가 사라진다.**
 // 확인창(confirm/prompt/alert) 없음 — 기존 코드의 alert 는 손대지 않는다(리스크 11). 값은 전부 inbox_esc 로 출력(외부 입력).
 // 전역은 var/function 만, 접두어 inbox_. 위 인라인 스크립트의 currentUser·db·auth·firebase 를 쓴다.
 // ══════════════════════════════════════════════════════════════════════

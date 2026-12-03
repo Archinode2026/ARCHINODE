@@ -195,7 +195,10 @@ def main():
     for c, where in sorted(defined.items()):
         if c in used or c in KEEP:
             continue
-        if c.startswith(VENDOR_PREFIX) or c in ('fas', 'far', 'fab'):
+        # ☆ A-821: 전에는 `or c in ('fas','far','fab')` 가 붙어 있었다. 그 셋은
+        #   이미 VENDOR_PREFIX 에 들어 있고 `startswith('fas')` 가 `'fas'` 를
+        #   맞추므로 **죽은 가지**였다 — 목록에 넣을 때 옛 조건을 안 걷은 흔적.
+        if c.startswith(VENDOR_PREFIX):
             continue
         if any(c.startswith(p) for p in prefixes):
             continue                      # 동적 조립이 만들 수 있다

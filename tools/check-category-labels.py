@@ -162,6 +162,28 @@ def main():
             problems += bad
             print('검사함  admin/js/admin-core.js ADM_CAT_KO — %d개 (정본과 어긋남 %d)' % (len(c), len(bad)))
 
+    # ★★ A-821(브론즈 76차 A-1): **명부에 없던 사본 둘.** 두 자리의 주석이
+    #   스스로 사본임을 밝히면서도 검사에 올리지 않았다 —
+    #   `brands.html:521` 「머리띠 드롭다운이 이미 가진 열 쌍을 그대로 쓴다」 ·
+    #   `auth/profile.html:503` 「표는 brands/view.html · products/view.html ·
+    #   brands.html 과 같다」. 그래서 사본이 **여섯 벌**인데 명부는 **네 벌**이었다.
+    #   A-694 가 바로 위에서 「늘리면서 명부에 올리지 않는 것이 A-348·A-367·A-393
+    #   에서 되풀이된 실패다」라고 적고 넷째를 올렸는데, 다섯째·여섯째가 그 아래
+    #   줄에서 또 빠졌다. ☆ `auth/profile.html:503` 의 주석 자신이 「A-415 →
+    #   A-424 → 여기까지 **같은 수정을 세 번에 걸쳐 절반씩** 한 셈이다」라고
+    #   적고 있다 — 네 번째 절반이 생길 자리가 검사 밖에 있었다.
+    #   지금은 여섯 벌이 글자까지 같다(실측). **갈라지는 날 조용할 자리**를 메운다.
+    for rel in ('brands.html', 'auth/profile.html'):
+        src = read(rel)
+        if src:
+            c = parse_cat_ko(src, rel)
+            if c is None:
+                problems.append('%s: CAT_KO 를 읽지 못했다 — 모양이 바뀌었나' % rel)
+            else:
+                bad, miss = compare('%s CAT_KO' % rel, c, cats, '상위')
+                problems += bad
+                print('검사함  %s CAT_KO — %d개 (정본과 어긋남 %d)' % (rel, len(c), len(bad)))
+
     src = read('products/view.html')
     if src:
         c = parse_cat_ko(src, 'products/view.html')

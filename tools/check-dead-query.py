@@ -30,7 +30,10 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SKIP_DIRS = {'.git', 'node_modules', 'docs', 'tests', '.netlify', 'dist', 'archi-diary'}
 SKIP_PATH = ('assets/vendor/',)
-VENDOR_PREFIX = ('fa-', 'swiper', 'leaflet', 'grecaptcha', 'g-recaptcha')
+# ☆ A-821(브론즈 76차 A-7): `check-dead-css.py:56` 과 **같은 목록이어야 한다.**
+#   거기에는 `fas`·`far`·`fab` 이 있고 여기에는 없었다 — Font Awesome 의 세 글꼴
+#   클래스를 이 검사기만 라이브러리로 안 봤다. 두 벌을 맞춘다.
+VENDOR_PREFIX = ('fa-', 'fas', 'far', 'fab', 'swiper', 'leaflet', 'grecaptcha', 'g-recaptcha')
 
 # 조회만 하는 것이 **맞는** 자리 — 까닭과 함께
 KEEP = {
