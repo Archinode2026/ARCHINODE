@@ -885,6 +885,35 @@ form.addEventListener('submit', async function(e) {
         const userCredential = await archinodeWithTimeout(auth.createUserWithEmailAndPassword(email, tempPassword), 15000);
         const uid = userCredential.user.uid;
 
+        /* ══ 1-b. ★★★ A-824(2026-12-03, 승리님 결정) — **끊긴 신청을 보이게 한다.**
+           ☆ 무엇이 문제였나: Auth 계정은 **위에서 먼저** 만들어지고 브랜드 문서는
+             아래 2단계다. 그 사이에서 끊기면(느린 연결 → 15초 시간 초과) 계정만
+             남고, 신청자는 임시 비밀번호를 **한 번도 못 본** 상태로 막힌다.
+             A-699 가 그 덫을 적고 A-768 이 가장 흔한 원인(규칙 거부)을 메웠는데,
+             **그 일이 있었는지조차 우리가 알 길이 없었다** — Auth 사용자 목록은
+             어드민 SDK 가 있어야 읽히고, 화면에서는 못 읽는다(브론즈 76차 B-2).
+           ☆☆ 그래서 계정이 생긴 **직후** 진행 표시를 남긴다. 2단계에서 끊기면
+             `stage: 'account'` 로 남고, 신청이 끝나면 아래에서 `'done'` 이 된다.
+             어드민 대시보드가 **끝나지 않은 것**을 세어 띠로 보여 준다.
+           ☆☆☆ **이메일은 담지 않는다.** 같은 개인정보를 새 자리에 또 늘리면
+             처리방침에 수탁·보유 항목이 하나 더 생긴다(A-730 의 교훈). 브랜드명과
+             slug 만 담고, 연락처는 승리님이 **uid 로 Auth 콘솔에서** 찾으시면 된다.
+           ★ 실패해도 신청은 **계속한다.** 이 표시는 우리 편의를 위한 것이고,
+             이것 때문에 신청이 막히면 고치려던 것보다 나빠진다. 시간 제한도
+             8초로 짧게 둔다 — 여기서 오래 기다릴 값이 없다. */
+        try {
+            await archinodeWithTimeout(db.collection('signup-progress').doc(uid).set({
+                brandName: String(brandName || '').slice(0, 200),
+                slug: String(slug || '').slice(0, 120),
+                stage: 'account',
+                createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+                updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+            }), 8000);
+        } catch (progErr) {
+            console.warn('[lyb] 진행 표시를 남기지 못했다 — 신청은 계속한다',
+                         (progErr && progErr.code) || progErr);
+        }
+
         // 2. Firestore에 브랜드 데이터 저장 (XSS 방어: 텍스트 필드 이스케이프)
         await archinodeWithTimeout(db.collection('brands').doc(uid).set({
             /* ★★ A-754(2026-12-01) — **A-708 의 결정 대기를 닫았다.**
@@ -945,6 +974,20 @@ form.addEventListener('submit', async function(e) {
                 privacyConsentAt: firebase.firestore.FieldValue.serverTimestamp(),
                 createdAt: firebase.firestore.FieldValue.serverTimestamp()
             }), 15000);
+
+        /* 3-b. A-824 — 여기까지 왔으면 신청은 **온전하다.** 표시를 닫는다.
+           실패해도 넘어간다: 닫히지 않은 표시는 어드민 띠에 뜨고, 승리님이
+           브랜드 목록에서 그 브랜드를 찾으면 멀쩡한 것을 바로 아신다 —
+           **거짓 경보가 조용한 손실보다 싸다.** */
+        try {
+            await archinodeWithTimeout(db.collection('signup-progress').doc(uid).update({
+                stage: 'done',
+                updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+            }), 8000);
+        } catch (doneErr) {
+            console.warn('[lyb] 진행 표시를 닫지 못했다 — 어드민에 미완료로 보일 수 있다',
+                         (doneErr && doneErr.code) || doneErr);
+        }
 
         // 4. 어드민 알림 (Firebase Extensions "Trigger Email")
         try {

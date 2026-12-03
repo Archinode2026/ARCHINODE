@@ -35,6 +35,11 @@ function dash_render(el) {
            도메인 인증이 또 풀리면 알림이 전부 조용히 실패하고 아무 화면도 말하지
            않는다. 손님은 보냈다고 믿고 기다린다. */
         + '<div class="adm-notice" id="dashMailHealth" style="display:none;"></div>'
+        /* ★★★ A-824 — 끊긴 입점 신청. Auth 계정은 브랜드 문서보다 먼저 생기므로
+           그 사이에서 끊기면 계정만 남고 신청자는 임시 비밀번호를 한 번도 못 본
+           채 막힌다. 그런데 **그 일이 있었는지조차 알 길이 없었다**(브론즈 76차
+           B-2). `signup-progress` 가 `done` 이 아닌 것을 여기서 센다. */
+        + '<div class="adm-notice" id="dashStuckSignups" style="display:none;"></div>'
         + '<div class="adm-cards">';
     for (var i = 0; i < DASH_CARDS.length; i++) {
         var c = DASH_CARDS[i];
@@ -56,6 +61,66 @@ function dash_render(el) {
     dash_loadRecent();
     dash_loadNotice();
     dash_loadMailHealth();
+    dash_loadStuckSignups();
+}
+
+/* ── A-824: 끝나지 않은 입점 신청 ──────────────────────────────────────────
+   A-624 의 메일 건강 띠와 **같은 규율**로 둔다:
+     · **지난 14일만** 본다 — 더 길게 보면 옛것이 영구히 떠 있고, 영구히 떠
+       있는 경고는 아무도 안 보는 경고가 된다(A-618).
+     · **10분이 지난 것만** 센다 — 지금 신청하는 중인 사람에게 대고 울지 않게.
+     · 읽기가 거부되면 **콘솔에만** 남기고 조용히 넘긴다 — 이 띠가 어드민
+       화면을 막으면 안 된다.
+   ☆ 거짓 경보가 날 수 있다: 표시를 닫는 쓰기만 실패하면 멀쩡한 신청이 미완료로
+     보인다. **그쪽이 낫다** — 승리님이 브랜드 목록에서 찾아보면 1분이고,
+     조용한 손실은 영원하다. 띠 글에 그 말을 적어 둔다. */
+function dash_loadStuckSignups() {
+    var box = document.getElementById('dashStuckSignups');
+    if (!box) return;
+    if (typeof db === 'undefined' || !db) return;
+    if (typeof auth === 'undefined' || !auth || !auth.currentUser) return;
+
+    var WINDOW = 14 * 24 * 60 * 60 * 1000;
+    var STALE = 10 * 60 * 1000;
+    var now = Date.now();
+
+    db.collection('signup-progress').orderBy('createdAt', 'desc').limit(50).get()
+      .then(function (snap) {
+        var stuck = [];
+        snap.forEach(function (doc) {
+            var v = doc.data() || {};
+            if (v.stage === 'done') return;
+            var at = 0;
+            try { at = v.createdAt && v.createdAt.toDate ? v.createdAt.toDate().getTime() : 0; } catch (e) { at = 0; }
+            if (!at || now - at > WINDOW) return;
+            if (now - at < STALE) return;
+            stuck.push({ uid: doc.id, name: String(v.brandName || ''), at: at });
+        });
+        if (!stuck.length) { box.style.display = 'none'; box.innerHTML = ''; return; }
+
+        var head = t(stuck.length + ' brand application(s) did not finish in the last 14 days',
+                     '최근 14일에 끝나지 않은 입점 신청 ' + stuck.length + '건');
+        var lines = stuck.slice(0, 5).map(function (s) {
+            var d = new Date(s.at);
+            var when = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2)
+                     + '-' + ('0' + d.getDate()).slice(-2);
+            return escapeHtml((s.name || t('(no brand name)', '(브랜드명 없음)'))
+                              + ' · ' + when + ' · uid ' + s.uid);
+        }).join('<br>');
+        box.innerHTML = '<i class="fas fa-user-slash" aria-hidden="true"></i> '
+            + '<strong>' + escapeHtml(head) + '</strong>'
+            + '<br><span class="adm-muted">' + lines
+            + (stuck.length > 5 ? '<br>' + escapeHtml(t('and ' + (stuck.length - 5) + ' more',
+                                                        '그리고 ' + (stuck.length - 5) + '건 더')) : '')
+            + '</span>'
+            + '<br><span class="adm-muted">' + escapeHtml(t(
+                'The account exists but the brand record does not — they never saw a password. Look the uid up in Firebase Auth for the e-mail, then finish it or ask them to apply again. (If the brand is in the list below, only the progress flag failed to close.)',
+                '계정은 생겼는데 브랜드 문서가 없습니다 — 그분은 비밀번호를 한 번도 못 봤습니다. uid 로 Firebase Auth 에서 이메일을 찾아 직접 마무리해 주시거나 다시 신청하도록 안내해 주세요. (아래 브랜드 목록에 그 브랜드가 있으면, 진행 표시만 닫히지 않은 것입니다.)')) + '</span>';
+        box.style.display = 'block';
+        box.setAttribute('role', 'alert');
+      }).catch(function (err) {
+        console.warn('stuck signup check failed:', err && err.code);
+      });
 }
 
 /* ── A-624: 최근 알림 메일이 실제로 나갔는지 ───────────────────────────────

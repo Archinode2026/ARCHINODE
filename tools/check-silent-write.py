@@ -37,7 +37,7 @@ BASELINE = 0          # 울타리·입 없는 쓰기. 늘면 **그리고 줄면*
 # ★ A-807(2026-12-02): 41 → 42. 브랜드 로고 업로드가 `brands/{uid}` 에
 #   `logoUrl` 한 칸을 쓰는 **정당한 새 쓰기** 하나다. 시간 제한·신원 두 번
 #   확인·finally 되돌리기·실패 시 파일 치우기를 전부 갖췄다.
-BASELINE_COUNTED = 42   # await 가 붙은 Firestore 쓰기
+BASELINE_COUNTED = 44   # await 가 붙은 Firestore 쓰기 (A-824 에서 둘 늘었다)
 BASELINE_NOT_COUNTED = 34   # 기다리지 않는 쓰기(.then 꼴 등) — B70-6
 BASELINE_PAGES = 15     # 그런 쓰기가 있는 파일
 BASELINE_WATCHDOG = 3   # archinodeSaveFailed 를 catch 에서 부르는 **쪽**(자리가 아니라 파일)
@@ -301,6 +301,7 @@ def main():
     pages_that_write = set()
     needs_watchdog = set()
     mail_quiet = 0
+    progress_quiet = 0
 
     for p in files:
         orig = io.open(p, encoding='utf-8', errors='replace').read()
@@ -338,6 +339,22 @@ def main():
                     mail_quiet += 1
                     if 'console' not in mask(body):
                         bad.append((p, ln, w.group(1), 'mail 실패를 콘솔에도 안 적는다'))
+                    continue
+                if re.search(r"""\.\s*collection\s*\(\s*['"]signup-progress['"]\s*\)""", raw):
+                    # ★ 면제 — `signup-progress` 는 **우리 편의를 위한 표시**다(A-824).
+                    #   끊긴 입점 신청을 어드민이 볼 수 있게 남기는 것이고, 신청자가
+                    #   받는 것은 아무것도 없다. 이 쓰기가 실패했다고 신청자에게
+                    #   「제출 실패」라고 말하면 **거짓말**이고, 겁만 준다 — 본 신청은
+                    #   아직 진행 중이거나 이미 끝났다.
+                    #   ※ 남는 위험: 표시가 안 남으면 **끊긴 신청을 또 못 보게** 된다.
+                    #     그건 이 변경 전과 **같은 상태**이므로 후퇴가 아니다. 그래서
+                    #     이 쓰기 때문에 신청을 막지 않는 쪽을 골랐다(A-791 의 반대쪽
+                    #     판단 — 할 수 있는 일만 약속한다).
+                    #   그래도 콘솔에는 적어야 한다.
+                    progress_quiet += 1
+                    if 'console' not in mask(body):
+                        bad.append((p, ln, w.group(1),
+                                    'signup-progress 실패를 콘솔에도 안 적는다'))
                     continue
                 why = '빈 catch' if not body.strip() else 'catch 가 입을 다문다'
                 bad.append((p, ln, w.group(1), why))
@@ -416,9 +433,9 @@ def main():
                     '마지막 그물이 없다 — 잡히지 않은 거부가 다시 조용해진다'))
 
     print('기다리는 쓰기 %d곳(세지 않은 쓰기 %d곳) · 쓰는 쪽 %d · 파수꾼 부르는 쪽 %d · '
-          'mail 면제 %d곳 · 파수꾼 함수 %d개'
+          'mail 면제 %d곳 · 진행표시 면제 %d곳 · 파수꾼 함수 %d개'
           % (counted, not_counted, len(pages_that_write), len(needs_watchdog),
-             mail_quiet, len(called)))
+             mail_quiet, progress_quiet, len(called)))
     for p, ln, k, why in bad:
         print('  ◀ %s:%d  .%s(  — %s' % (p, ln, k, why))
     for p in nowatch:

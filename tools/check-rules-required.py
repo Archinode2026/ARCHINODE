@@ -60,6 +60,10 @@ WRITERS = {
                                 ('trend-report.html', 'var', 'subDoc')],
     'digital-products-notify': [('digital-products.html', 'var', 'ntDoc')],
     'users':                   [('auth/signup.html', 'inline', "collection('users').doc(uid).set(")],
+    # A-824: 끊긴 입점 신청을 보이게 하는 자리. 계정 직후에 `account` 로 남기고
+    #   신청이 끝나면 `done` 으로 바꾼다. **이메일은 담지 않는다**(A-730).
+    'signup-progress':         [('list-your-brand.html', 'inline',
+                                 "collection('signup-progress').doc(uid).set(")],
     # 공개 코드가 만들지 않는 컬렉션 — 비워 두되 **까닭을 적는다**
     'trend-submissions':       [],   # A-489 로 공개 쓰기를 막았다
     'mail':                    [],   # 여러 곳이 쓴다. mailKeysOk 가 따로 지킨다(A-570)
