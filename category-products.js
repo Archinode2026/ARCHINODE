@@ -22,11 +22,24 @@
 
     // A-609: 자료가 오기 전에는 손님에게 '불러오는 중'을 보여 주고,
     // 망이 막히면 Firestore 가 안에서 영원히 재시도하므로 시간 제한을 둔다.
-    container.innerHTML = '<p class="cp-loading" data-en="Loading products\u2026" data-ko="제품을 불러오는 중\u2026">Loading products\u2026</p>';
+    container.innerHTML = cpHeading() + '<p class="cp-loading" data-en="Loading products\u2026" data-ko="제품을 불러오는 중\u2026">Loading products\u2026</p>';
     if (window.applyLang) window.applyLang();
 
+    /* ★ A-835(브론즈 78차 중-2): 이 절에 **머리글이 없었다.** 0건일 때 머리글
+       없는 한 문단만 쪽 꼬리에 떠서, 손님은 「목록이 0건」이 아니라 **「쪽이
+       끝났다」**로 읽었다 — 의자를 찾아 들어왔는데 쪽이 마지막 한 줄까지
+       「제품」이라는 말을 한 번도 하지 않으니 0 을 0 으로 읽을 단서가 없었다.
+       네 상태(불러오는 중 · 오류 · 0건 · 목록) **전부**에 같은 머리글을 붙인다.
+       `.section-header`·`.section-title` 은 이 쪽들이 이미 쓰는 것이라 새 CSS 가
+       필요 없다. */
+    function cpHeading() {
+        return '<div class="section-header"><h2 class="section-title"'
+             + ' data-en="Products" data-ko="제품">Products</h2></div>';
+    }
+
     function cpErrorHtml() {
-        return '<p class="cp-error" data-en="Unable to load products. Check your connection and try again." data-ko="제품을 불러올 수 없습니다. 연결을 확인하고 다시 시도해 주세요.">Unable to load products.</p>' +
+        return cpHeading() +
+            '<p class="cp-error" data-en="Unable to load products. Check your connection and try again." data-ko="제품을 불러올 수 없습니다. 연결을 확인하고 다시 시도해 주세요.">Unable to load products.</p>' +
             '<p class="cp-error-actions"><a href="' + base + 'sourcing-inquiry.html" data-en="Tell us what you are looking for" data-ko="찾으시는 자재를 알려 주세요">Tell us what you are looking for</a></p>';
     }
 
@@ -125,8 +138,22 @@
         const btn = moreWrap.querySelector('.cp-more-btn');
         const note = moreWrap.querySelector('.cp-more-note');
         if (note) {
-            const ko = shown + '개를 보고 있습니다';
-            const en = 'Showing ' + shown + ' products';
+            /* ★ A-835(브론즈 78차 하-1): `shown === 0` 일 때 「**0개를 보고 있습니다**」가
+               빈 격자 위에 떴다 — 「없다」를 「여기까지만 보여 준다」로 바꿔 말하는
+               것이다. 닿는 길: 한 분류의 승인 제품이 24개를 넘고 **그 전부가 승인
+               취소된 브랜드 것**일 때, 위 `!cpLive0.length && !cpMoreRaw0` 판정이
+               `cpMoreRaw0` 가 참이라 빈 상태를 건너뛴다(A-688 이 거른 뒤 판단하도록
+               고쳤지만 이 갈래는 통과한다). 지금은 승인 제품이 2개뿐이라 닿지 않는
+               **함정**이지만, 함정은 메워 둔다.
+               ☆ 쪽 넘기기 구조는 건드리지 않았다 — `moreWrap` 이 그릇 **안**에
+                 그려지므로 빈 상태를 그릇에 넣으면 단추까지 사라진다. 그래서 가장
+                 작은 자리, **거짓말하는 문구 하나**만 고친다. */
+            const ko = shown === 0
+                ? '이 묶음에는 보여드릴 제품이 없습니다 — 「제품 더 보기」로 다음 묶음을 확인해 주세요.'
+                : shown + '개를 보고 있습니다';
+            const en = shown === 0
+                ? 'Nothing to show in this batch — use \u201cLoad more products\u201d to check the next one.'
+                : 'Showing ' + shown + ' products';
             note.setAttribute('data-ko', ko);
             note.setAttribute('data-en', en);
             note.textContent = (document.documentElement.lang === 'ko') ? ko : en;
@@ -268,7 +295,7 @@
                 const emptyKo = subcategory
                     ? '이 소분류에는 아직 등록된 제품이 없습니다. 찾으시는 자재를 알려 주시면 유럽 브랜드에 직접 확인해 드립니다.'
                     : '이 분류에는 아직 등록된 제품이 없습니다. 찾으시는 자재를 알려 주시면 유럽 브랜드에 직접 확인해 드립니다.';
-                container.innerHTML = `
+                container.innerHTML = cpHeading() + `
                 <div class="cp-empty">
                     <i class="fas fa-box-open"></i>
                     <p data-en="${emptyEn}" data-ko="${emptyKo}">${emptyEn}</p>
@@ -320,7 +347,7 @@
             if (cpNoIndex) lastDoc = page.length ? page[page.length - 1] : null;
             shown = page.length;
 
-            let html = '<div class="cp-grid">';
+            let html = cpHeading() + '<div class="cp-grid">';
             page.forEach(doc => { html += cardHtml(doc.data()); });
             html += '</div>';
             html += `

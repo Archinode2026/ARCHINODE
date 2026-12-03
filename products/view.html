@@ -143,6 +143,12 @@
 .pp-related { padding:80px 0; border-top:1px solid var(--gray-200); }
 .pp-related-title { font-size:1.6rem; font-weight:700; letter-spacing:-0.01em; margin-bottom:32px; }
 .pp-related-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:24px; }
+/* A-835(브론즈 78차 하-3): 관련 제품 0건일 때의 한 줄. `brands/view.html` 은 같은
+   자리에 빈 상태를 갖췄는데(`bp-empty`) 제품 상세만 안 받았다 — 절이 **말없이
+   사라져** 다른 제품으로 가는 길이 0개였다. 제품 상세는 구글에서 스펙라이터가
+   내려앉는 자리라 그 길이 없는 것이 아깝다. */
+.pp-related-empty { color:var(--ink-soft); font-size:0.92rem; line-height:1.7; margin:0 0 18px; max-width:560px; }
+.pp-related-empty-cta { font-size:0.9rem; text-decoration:underline; }
 @media (max-width:1024px) { .pp-related-grid { grid-template-columns:repeat(3,1fr); } }
 @media (max-width:768px) { .pp-related-grid { grid-template-columns:repeat(2,1fr); } }
 @media (max-width:480px) { .pp-related-grid { grid-template-columns:1fr; } }
@@ -882,6 +888,19 @@ function renderProduct(p, related) {
                         </a>
                     `; }).join('')}
                 </div>
+            </div>
+        </section>`;
+    } else {
+        /* ★ A-835: 0건이어도 **절을 남기고 다음 길을 준다.** 전에는 `if` 하나만
+           있어서 절이 통째로 사라졌고, 이 쪽에서 다른 제품으로 가는 길이 0개였다
+           (승인 브랜드 0개인 지금은 **모든** 제품 상세가 이 길로 온다).
+           A-510 이 세운 차례와 같다: 지금 할 수 있는 일을 먼저. */
+        relatedHtml = `
+        <section class="pp-related">
+            <div class="container">
+                <h2 class="pp-related-title" data-en="Related Products" data-ko="관련 제품">Related Products</h2>
+                <p class="pp-related-empty" data-en="No other products in this category yet. Tell us what you are looking for and we will ask European brands directly." data-ko="이 분류에 다른 제품이 아직 없습니다. 찾으시는 자재를 알려 주시면 유럽 브랜드에 직접 확인해 드립니다.">No other products in this category yet. Tell us what you are looking for and we will ask European brands directly.</p>
+                <a href="../sourcing-inquiry.html" class="pp-related-empty-cta" data-en="Send a sourcing inquiry &rarr;" data-ko="소싱 문의 남기기 &rarr;">Send a sourcing inquiry &rarr;</a>
             </div>
         </section>`;
     }
