@@ -1,5 +1,15 @@
 [build]
   publish = "."
+  # A-827(2026-12-03 승리님 결정 「배포할 때만 걷는다」): 공개 HTML 의 주석을 걷는다.
+  # 저장소에는 주석이 그대로 남고 **배포본에서만** 사라진다 — 기록은 안 잃고
+  # 공개 소스는 깨끗해진다(실측 518,771바이트 = 공개 HTML 의 6.0% 가 줄어든다).
+  # ★ `<script>` 블록은 바이트 하나도 건드리지 않는다. JS 주석은 **남는다** —
+  #   까닭과 불변식은 scripts/strip-comments.js 머리글에 적혀 있다.
+  # ★★ A-290 을 기억한다: Netlify 후처리가 HTML 을 다시 쓰다가 **라이브만** 속성을
+  #   깨뜨린 적이 있다. 그래서 이 걷기는 ① 불변식을 스스로 검사하고 어긋나면 그 쪽을
+  #   **걷지 않고** 빌드를 세우며 ② `tools/test-strip-comments.js`(검사 102번째)가
+  #   진짜 248쪽에 미리 돌려 본다. 배포 뒤 확인: 손님 화면 HTML 에 `<!--` 가 0 이어야 한다.
+  command = "node scripts/strip-comments.js"
 
 # 2026-11-03 A-151: Netlify 시크릿 스캐너(smart detection)가 firebase-config.js 의
 # Firebase 웹 API 키(AIza...)를 "비밀키처럼 생겼다"는 이유로 잡아 빌드가 실패했다.
