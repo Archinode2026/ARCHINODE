@@ -437,6 +437,18 @@ const BRANDS_REAL = [
   r = await run({ htmlLang: 'ko', staticIndex: STATIC, brands: BRANDS_REAL }, 'zzzzqqqq');
   ok('없는 말을 치면 빈 상태 안내가 뜬다 (빈 화면이 아니다)', r.html.length > 0 && r.count === 0,
      'HTML ' + r.html.length + '자, 결과 ' + r.count + '건');
+  /* ★ A-833(브론즈 78차 중-4): A-746 주석이 「대안 길(소싱 문의)도 준다」고
+     적어 두고 **코드에는 없었다** — 주석이 코드보다 앞섰다. 그것을 못 박는다.
+     ☆ 세 갈래(0건 · 불완전 · Firestore 없음) **전부**에 있어야 한다. */
+  ok('★ 7 0건에 다음 길(소싱 문의)이 있다', /sourcing-inquiry\.html/.test(r.html), r.text.slice(0, 120));
+  ok('7 0건 안내가 한국어다', /찾으시는 자재를 알려 주세요/.test(r.text), r.text.slice(0, 120));
+  r = await run({ htmlLang: 'en', staticIndex: STATIC, brands: BRANDS_REAL }, 'zzzzqqqq');
+  ok('7 영어 화면에서는 영어로 준다',
+     /Tell us what you are looking for/.test(r.text), r.text.slice(0, 120));
+  const nf = await run({ htmlLang: 'ko', staticIndex: STATIC, brands: BRANDS_REAL, dbNull: true },
+                       'teckell');
+  ok('★ 7 Firestore 없는 쪽의 안내에도 다음 길이 있다',
+     /sourcing-inquiry\.html/.test(nf.html), nf.text.slice(0, 160));
 
   console.log('\n[8] Firestore 가 안 실린 쪽 (db === null) — 132쪽');
   /* ★★★ A-830(브론즈 78차 상-1, 라이브 재현 2026-12-03). 실측으로 본 것:

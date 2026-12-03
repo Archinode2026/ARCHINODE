@@ -515,24 +515,36 @@
         /* ★ A-830: 까닭에 따라 **다른 말을 한다.** `no-firestore` 는 이 쪽이
            브랜드·제품을 아예 못 읽는 경우(매거진 기사 등 132쪽)로, 다시 시도해도
            바뀌지 않는다 — 그래서 되풀이를 권하지 않고 **되는 자리로 보낸다.** */
+        /* ★★ A-833(브론즈 78차 중-4): 위 A-746 주석은 「다시 시도할 길을 주고,
+           **대안 길(소싱 문의)도 준다**」고 적어 두었는데 **어느 갈래에도 그
+           링크가 없었다** — 주석이 코드보다 앞서 있었다. 세 갈래 모두에 넣는다.
+           ☆ 자재를 찾아 들어온 사람에게 0건은 막다른 길이다. 소싱 문의는 A-510 이
+             카테고리 빈 자리에 세운 바로 그 대안이고, 같은 문구를 쓴다.
+           ☆☆ 경로는 `getBasePath()` 를 쓴다 — 이 파일은 깊이가 다른 232쪽에서
+             실리므로 상대 주소를 손으로 적으면 깊은 쪽에서 죽는다(A-468). */
+        var sb = getBasePath();
+        var ask = '<p class="search-no-results-alt"><a href="' + sb + 'sourcing-inquiry.html">' +
+          (lang === 'ko' ? '찾으시는 자재를 알려 주세요 &rarr;'
+                         : 'Tell us what you are looking for &rarr;') +
+          '</a></p>';
         if (searchDegraded.indexOf('no-firestore') !== -1) {
           resultsContainer.innerHTML = '<div class="search-no-results" role="alert">' +
             (lang === 'ko'
               ? '이 쪽에서는 <strong>카테고리만</strong> 검색됩니다. ' +
-                '브랜드·제품을 찾으시려면 <a href="/">홈에서 검색</a>해 주세요.'
+                '브랜드·제품을 찾으시려면 <a href="' + sb + 'index.html">홈에서 검색</a>해 주세요.'
               : 'This page searches <strong>categories only</strong>. ' +
-                'To find brands and products, <a href="/">search from the home page</a>.') +
-            '</div>';
+                'To find brands and products, <a href="' + sb + 'index.html">search from the home page</a>.') +
+            ask + '</div>';
         } else if (searchDegraded.length) {
           resultsContainer.innerHTML = '<div class="search-no-results" role="alert">' +
             (lang === 'ko'
               ? '일부 자료를 불러오지 못해 검색이 불완전합니다. 연결을 확인하고 다시 시도해 주세요.'
               : 'Search is incomplete — some data could not be loaded. Check your connection and try again.') +
-            '</div>';
+            ask + '</div>';
         } else {
-        resultsContainer.innerHTML = '<div class="search-no-results">' +
-          (lang === 'ko' ? '검색 결과가 없습니다.' : 'No results found.') +
-          '</div>';
+          resultsContainer.innerHTML = '<div class="search-no-results">' +
+            (lang === 'ko' ? '검색 결과가 없습니다.' : 'No results found.') +
+            ask + '</div>';
         }
       } else {
         resultsContainer.innerHTML = '<div class="search-hint">' +

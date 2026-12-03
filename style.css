@@ -1498,6 +1498,13 @@ body .stats-section.band-grey { color: var(--black); }
   color: rgba(255,255,255,0.4);
   font-size: 0.9rem;
 }
+/* A-833: 0건·불완전 안내 안의 **다음 길**. 가리개는 어두운 바탕이라 밝은 배경용
+   변수를 쓰지 않는다 — A-456 에서 그렇게 했다가 대비가 2.40 까지 떨어졌다.
+   흰빛 0.86 은 이 바탕에서 넉넉히 읽힌다. 안내 글자(0.4)보다 밝게 두어 **누를
+   수 있는 것**임을 빛깔로도 말한다. */
+.search-no-results a { color: rgba(255,255,255,0.86); text-decoration: underline; }
+.search-no-results a:hover { color: #fff; }
+.search-no-results-alt { margin: 16px 0 0; font-size: 0.85rem; }
 
 /* A-509: 12건에서 잘렸다는 사실을 적는 줄. 결과가 아니라 **안내**라서
    누를 수 없고, 빛깔도 한 단계 죽여 결과 줄과 구분한다. */
