@@ -720,7 +720,12 @@ a { text-decoration: none; color: inherit; }
                     <li data-en="Custom brand profile page with your visual identity" data-ko="브랜드 비주얼 아이덴티티가 반영된 맞춤 프로필 페이지"><i class="fas fa-check"></i>Custom brand profile page with your visual identity</li>
                     <li data-en="Brand philosophy &amp; heritage storytelling" data-ko="브랜드 철학 · 헤리티지 스토리텔링"><i class="fas fa-check"></i>Brand philosophy &amp; heritage storytelling</li>
                     <li data-en="Full product catalog with technical specifications" data-ko="전체 제품 카탈로그 + 기술 사양"><i class="fas fa-check"></i>Full product catalog with technical specifications</li>
-                    <li data-en="Korean &amp; English bilingual content" data-ko="한국어 · 영어 이중 언어 콘텐츠"><i class="fas fa-check"></i>Korean &amp; English bilingual content</li>
+                    <!-- ★★ A-841(브론즈 79차 상-8): 「이중 언어 콘텐츠」가 **브랜드가 쓴 글까지** 두 언어로
+     나온다는 뜻으로 읽혔다. 실제로는 포털에 **한국어 칸이 하나도 없다**(전수 확인:
+     `editDescription`·`editBrandStory`·`editTagline`·`prodName`·`prodDesc`·`prodMaterials` 에
+     대응하는 `…Ko` 칸 0개, 스키마에도 없다). 두 언어로 나뉘는 것은 **화면 껍데기와
+     카테고리 라벨**이다. 승리님 결정 「하는 일로 바꾼다」 — 하는 일로 적는다. -->
+<li data-en="Bilingual interface — Korean architects browse in Korean" data-ko="이중 언어 화면 — 한국 건축가는 한국어로 둘러봅니다"><i class="fas fa-check"></i>Bilingual interface — Korean architects browse in Korean</li>
                 </ul>
             </div>
             <div class="fb-svc-card">
@@ -736,7 +741,16 @@ a { text-decoration: none; color: inherit; }
                          말하지 않는 것**도 규약이다. -->
                     <li data-en="Lead inbox in the brand portal — the architect's full message, and a status you move yourself" data-ko="브랜드 포털의 리드 인박스 — 건축사가 적은 본문과, 직접 바꾸는 진행 상태"><i class="fas fa-check"></i>Lead inbox in the brand portal — the architect's full message, and a status you move yourself</li>
                     <li data-en="Project-based matching with Korean firms" data-ko="한국 기업과의 프로젝트 기반 매칭"><i class="fas fa-check"></i>Project-based matching with Korean firms</li>
-                    <li data-en="Monthly lead report &amp; analytics" data-ko="월별 리드 리포트 · 분석"><i class="fas fa-check"></i>Monthly lead report &amp; analytics</li>
+                    <!-- ★★ A-841(브론즈 79차 상-3): 「월별 리드 리포트 · 분석」을 걷었다.
+                         포털 탭은 **여섯 개뿐**이다(brand · products · magazine · inbox ·
+                         support · settings) — 리포트·통계 탭이 없고, 조회수·노출을
+                         **적는 코드도 없다**(전수 확인: `viewCount`·`impressions` 0건).
+                         브랜드가 **입점을 결정할 때 읽는 목록**이라, 없는 혜택을 적어 두면
+                         그 결정이 거짓 위에 선다 — A-735 가 없는 뉴스레터 혜택을 걷은 것과
+                         같은 모양이다. 통계 화면을 실제로 지으면 이 줄을 되살린다.
+                         ☆ 자리를 비우지 않고 **있는 것**으로 채웠다: 포털 인박스는 실재하고,
+                           전달한 문의마다 상태와 메모 이력을 함께 보여 준다. -->
+                    <li data-en="Lead inbox in your portal — each inquiry we pass on, with its status and history" data-ko="포털 리드 인박스 — 전달한 문의마다 상태와 이력을 함께"><i class="fas fa-check"></i>Lead inbox in your portal &mdash; each inquiry we pass on, with its status and history</li>
                 </ul>
             </div>
             <div class="fb-svc-card">
@@ -790,7 +804,11 @@ a { text-decoration: none; color: inherit; }
             <i class="fas fa-language"></i>
             <div>
                 <h3 data-en="Bilingual Content" data-ko="이중 언어 콘텐츠">Bilingual Content</h3>
-                <p data-en="All brand content is presented in both English and Korean, making it accessible to both international teams and local professionals." data-ko="모든 브랜드 콘텐츠를 영어 · 한국어로 제공하여 글로벌 팀과 한국 전문가 양쪽이 접근 가능합니다.">All brand content is presented in both English and Korean, making it accessible to both international teams and local professionals.</p>
+                <!-- A-841: 「모든 브랜드 콘텐츠를 영어·한국어로 제공」 → 실제로 하는 것으로. 화면·메뉴·
+     카테고리는 두 언어이고, 브랜드가 적은 소개·제품 설명은 **적은 그대로** 나간다.
+     아티클은 한국어판이 있으면 한국어로, 없으면 원문에 「원문은 영어입니다」가 붙는다
+     (`articles-lang.js`). 자동 번역 코드는 0곳이다. -->
+<p data-en="The site itself is bilingual — navigation, categories, and labels are in Korean for local professionals. Your own brand and product text appears as you write it, and your articles can carry a Korean version." data-ko="사이트 자체가 이중 언어입니다 — 메뉴·카테고리·라벨이 한국 전문가에게 한국어로 보입니다. 브랜드와 제품 설명은 적으신 그대로 나가고, 아티클에는 한국어판을 붙일 수 있습니다.">The site itself is bilingual &mdash; navigation, categories, and labels are in Korean for local professionals. Your own brand and product text appears as you write it, and your articles can carry a Korean version.</p>
             </div>
         </div>
         <div class="fb-showcase-item">
@@ -858,22 +876,33 @@ a { text-decoration: none; color: inherit; }
                     <td class="check"><i class="fas fa-check"></i> Always-on</td>
                 </tr>
                 <tr>
+                    <!-- ★★ A-841(브론즈 79차 상-5): 이 칸이 「✓ Included」였다. 딜러 심사는
+                         **건별 유료**다 — `about.html` 이 「온라인 조회 EUR 100 / 대면 보고서
+                         EUR 1,000」으로 적고, 같은 쪽의 Brand Services 절도 「두 번째 층,
+                         리스팅 요금에 묶이지 않는다」 아래에 둔다. 그런데 이 표는 요금 구조
+                         상자보다 **위**에 있어서 **먼저 읽힌다** — EUR 10 리스팅에 포함된
+                         것으로 읽혔다. A-811 이 이 표에서 「Annual cost」 행을 지운 까닭
+                         (「표 하나가 전체의 뜻을 바꾼다」)이 **나머지 행에 그대로 남아
+                         있었다.** 제공하는 것은 맞으므로 행은 남기고 **값을 붙인다.** -->
                     <td>Korean dealer verification</td>
                     <td class="dash">—</td>
                     <td class="dash">—</td>
-                    <td class="check"><i class="fas fa-check"></i> Included</td>
+                    <td class="check"><i class="fas fa-check"></i> Available &mdash; priced per case</td>
                 </tr>
                 <tr>
-                    <td>Bilingual content (EN/KR)</td>
+                    <!-- A-841: 「Bilingual content」 → 「Bilingual interface」. 콘텐츠가 아니라 화면이 두 언어다. -->
+<td>Bilingual interface (EN/KR)</td>
                     <td class="dash">—</td>
                     <td class="dash">—</td>
                     <td class="check"><i class="fas fa-check"></i> Standard</td>
                 </tr>
                 <tr>
+                    <!-- A-841: 같은 까닭 — 같은 쪽이 「비용은 박람회와 품목에 따라
+                         다릅니다」라고 적는데 이 표는 「Full service」라고 말했다. -->
                     <td>Exhibition support in Korea</td>
                     <td class="dash">—</td>
                     <td class="dash">Self-managed</td>
-                    <td class="check"><i class="fas fa-check"></i> Full service</td>
+                    <td class="check"><i class="fas fa-check"></i> Available &mdash; priced per fair</td>
                 </tr>
                 <tr>
                     <td>Technical spec presentation</td>
