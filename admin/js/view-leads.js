@@ -1054,7 +1054,18 @@ function lead_assignTo(item, brandId, onDone) {
 //    보내는 것은 Resend 이고 **FROM 은 archinodekr.com** 이다 — archinode.org 는 도메인 검증이 안 돼 550 으로 거절됐다(2026-11-02 실제 실패 기록). 그래도 발송 실패는 조용히 일어나므로 저장 실패는 토스트로 알린다.
 function lead_sendAssignMail(item, brand) {
     if (!brand.email) {
-        showToast(t('Assigned — but the brand has no email on file, so no notification was queued', '배정됨 — 브랜드 이메일이 없어 알림 메일을 넣지 못했습니다'), 'warn');
+        /* ★ A-826(브론즈 77차 A-77-2) — 전에는 둘을 한 말로 묶었다. `_contactUnread`
+           는 `admMergeBrandContact` 가 **못 읽었을 때만** 붙인다(A-194 를 지키면서
+           사실을 남긴다). 어드민이 할 일이 다르다. */
+        if (brand._contactUnread) {
+            showToast(t('Assigned — but the brand contact could not be read (' + brand._contactUnread
+                        + '), so no notification was queued. This is a rules or connection problem, not a missing address.',
+                        '배정됨 — 브랜드 연락처를 읽지 못해(' + brand._contactUnread
+                        + ') 알림 메일을 넣지 못했습니다. 주소가 없는 것이 아니라 규칙·연결 문제입니다'), 'error');
+        } else {
+            showToast(t('Assigned — but the brand has no email on file, so no notification was queued. Fill in the brand contact, then notify them yourself.',
+                        '배정됨 — 이 브랜드에 연락처 이메일이 없어 알림 메일을 넣지 못했습니다. 브랜드 연락처를 채운 뒤 직접 알려 주세요'), 'warn');
+        }
         return;
     }
     var typeMeta = lead_typeMeta(item.type);

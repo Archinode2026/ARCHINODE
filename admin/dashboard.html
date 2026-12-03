@@ -1819,14 +1819,61 @@ async function approveDoc(collection, docId) {
        escapeHtml 이 만든 &#39; 가 속성 파싱 때 ' 로 되돌아와 핸들러가 깨진다.
        (같은 함정을 뉴스레터 화면에서 이미 겪었다 — 거기선 data 속성 + 이벤트 위임으로 풀었다.) */
     let label = docId;
+    /* ★★★ A-826(브론즈 77차 A-77-7) — 이 확인창이 「승인하면 **공개 화면에 바로
+       노출됩니다**」라고 **단언**했다. 제품에 대해서는 **거짓**이다.
+       제품이 손님에게 보이려면 조건이 **둘**이다 — `products.status == 'approved'`
+       **그리고** 그 `brandId` 가 승인 브랜드 명단에 있어야 한다(A-688 문가름).
+       거르는 자리 넷이 다 그렇게 한다: `category-products.js` · `search.js` ·
+       `products/view.html` · 엣지 `dynamic-meta.js`(A-805).
+       ☆ 그런데 **제품 승인 길은 브랜드 상태를 한 번도 안 봤다** — 표에도 상세에도
+         브랜드 **이름**만 있고 **상태**가 없었다. 그래서 2026-12-02 실측(승인
+         브랜드 0개, A-814) 기준으로 **지금 어떤 제품을 승인해도 공개 화면에는 한
+         장도 안 뜬다.** 어드민이 브랜드에게 「승인했습니다, 지금 보입니다」라고
+         말하게 된다 — A-688 이 적은 「지웠는데 아직 있다」의 **거울상**이다.
+       ☆☆ 그래서 **브랜드 상태를 여기서 읽어 보여 준다.** 못 읽으면 단정하지
+         않는다(A-194) — 「확인 못 했다」고 적는다. */
+    let gateNote = '';
     try {
         const d = (await db.collection(collection).doc(docId).get()).data();
         if (d) label = d.name || d.title || docId;
-    } catch (e) { /* 이름을 못 읽어도 승인은 막지 않는다 — docId 로 보여준다 */ }
+        if (collection === 'products') {
+            if (!d || !d.brandId) {
+                gateNote = '<strong>이 제품에 brandId 가 없습니다</strong> — 승인해도 '
+                         + '공개 화면에 뜨지 않습니다.';
+            } else {
+                const bs = await db.collection('brands').doc(d.brandId).get();
+                const bst = bs.exists ? ((bs.data() || {}).status || '') : '';
+                if (bst === 'approved') {
+                    gateNote = '브랜드 <strong>' + escapeHtml((bs.data() || {}).brandName || d.brandId)
+                             + '</strong> 는 승인 상태입니다 — 승인하면 공개 화면에 뜹니다.';
+                } else if (bs.exists) {
+                    gateNote = '⚠ 브랜드 <strong>' + escapeHtml((bs.data() || {}).brandName || d.brandId)
+                             + '</strong> 가 <strong>' + escapeHtml(bst || '(상태 없음)')
+                             + '</strong> 입니다 — 제품을 승인해도 <strong>공개 화면에는 '
+                             + '안 뜹니다</strong>. 브랜드를 먼저 승인해 주세요.';
+                } else {
+                    gateNote = '⚠ 이 제품의 브랜드 문서를 찾을 수 없습니다 — 승인해도 '
+                             + '공개 화면에 뜨지 않습니다.';
+                }
+            }
+        }
+    } catch (e) {
+        /* 이름을 못 읽어도 승인은 막지 않는다 — docId 로 보여준다.
+           ☆ 브랜드 상태도 못 읽은 것이니 **단정하지 않는다**(A-194). */
+        if (collection === 'products') {
+            gateNote = '브랜드 상태를 확인하지 못했습니다 — 공개 노출 여부는 승인 뒤에 '
+                     + '카테고리 쪽에서 직접 확인해 주세요.';
+        }
+    }
     mc.innerHTML = `
         <h2 style="margin-bottom:6px;">${what} 승인</h2>
         <p style="color:#5d564c;font-size:0.85rem;margin-bottom:6px;">
-            승인하면 <strong>공개 화면에 바로 노출됩니다.</strong>
+            ${collection === 'products'
+                ? gateNote
+                : '승인하면 <strong>공개 화면에 바로 노출됩니다.</strong>'}
+        </p>
+        <p style="color:#5d564c;font-size:0.82rem;margin-bottom:6px;">
+            승인·반려는 <strong>브랜드에게 메일을 보내지 않습니다</strong> — 직접 알려 주세요.
         </p>
         <p style="color:#403a30;font-size:0.92rem;margin-bottom:18px;word-break:break-all;">${escapeHtml(label || docId)}</p>
         <div style="display:flex;gap:8px;">
@@ -1850,14 +1897,31 @@ async function approveDoc(collection, docId) {
     };
 }
 
+/* ★★ A-826(브론즈 77차 A-77-8) — 쌍둥이 화면 둘은 어드민에게 **할 일을 말해
+   준다**: admin/articles.html:592 · admin/trend-submissions.html:500 의
+   「정말 거절하시겠습니까? / 브랜드에게 거절 메일을 보내야 합니다.」
+   제품·아티클 반려에는 그 한 줄이 없었다. 실측: 이 쪽의 mail 쓰기는 둘뿐이고
+   (브랜드 상태 통보 · 청구 안내) **제품 승인·반려는 0통**이다. 그래서 브랜드는
+   자기 제품이 반려된 것을 **모른 채 기다린다** — 포털을 열어 봐야 reviewerNote
+   를 본다.
+   ☆ 자동 발송을 넣지 않고 **쌍둥이와 같은 말**을 적는 쪽을 골랐다: 이 화면의
+     설계가 「어드민이 직접 알린다」이고, 거기에 한 자리만 자동 발송을 끼우면
+     **어느 것이 자동인지 모르는 상태**가 된다.
+   ☆☆ 이 주석을 처음엔 아래 템플릿 리터럴 **안**에 넣었다 — 주석 안의
+     역따옴표가 리터럴을 끊어 `check-inline-script-syntax.py` 가 「화면이 통째로
+     죽는다」로 잡았다. 리터럴 안에는 역따옴표와 달러-중괄호를 쓸 수 없다. */
 // ── 반려 사유 입력 (A-154) ──
 // 이 화면 규칙상 prompt()/alert() 를 쓰지 않는다 — 이미 있는 모달을 그대로 재사용한다.
 function rejectDoc(collection, docId) {
     const mc = document.getElementById('modalContent');
     mc.innerHTML = `
         <h2 style="margin-bottom:6px;">반려 사유</h2>
-        <p style="color:#5d564c;font-size:0.85rem;margin-bottom:14px;">
+        <p style="color:#5d564c;font-size:0.85rem;margin-bottom:8px;">
             입력한 내용은 <strong>브랜드에게 그대로 보입니다.</strong> 비워두면 사유 없이 반려됩니다.
+        </p>
+        <!-- A-826: 아래 한 줄의 까닭은 이 함수 바로 위 주석에 적었다 -->
+        <p style="color:#8a4b10;font-size:0.85rem;margin-bottom:14px;">
+            반려는 <strong>메일을 보내지 않습니다</strong> — 브랜드에게 직접 알려 주세요.
         </p>
         <textarea id="rejectReason" rows="5"
             style="width:100%;padding:12px 14px;border:1px solid #ddd5c7;border-radius:8px;font-family:inherit;font-size:0.9rem;line-height:1.6;resize:vertical;"

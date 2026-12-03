@@ -255,16 +255,26 @@ function fmtDate(ts) {
 var ADM_CONTACT_FIELDS = ['contactName', 'position', 'email', 'phone',
                           'referral', 'referralSource', 'agreedVendorTerms', 'agreedVendorTermsAt'];
 
-// 한 브랜드의 연락처 문서를 읽어 객체에 병합한다. 없으면 그대로 돌려준다.
+/* 한 브랜드의 연락처 문서를 읽어 객체에 병합한다. 없으면 그대로 돌려준다.
+   ★★ A-826(브론즈 77차 A-77-2) — 못 읽었을 때 **원본을 그대로 돌려주는 것**은
+     옳다(A-194: 못 봤으면 단정하지 않는다). 그런데 A-480 이 `email` 을 공개
+     문서에서 걷었으므로, 그때 돌려주는 객체의 `email` 은 **언제나 빈 값**이다.
+     그래서 부르는 쪽에서 「이 브랜드에 이메일이 없다」와 「**못 읽었다**」가
+     구별되지 않았고, 화면이 전자로만 말했다 — 어드민이 할 일이 정반대다
+     (전자는 연락처를 채워야 하고, 후자는 규칙·연결을 봐야 한다).
+     ☆ 그래서 **못 읽었다는 사실을 객체에 남긴다**(`_contactUnread`). 기존 칸
+       이름은 하나도 바꾸지 않으므로 `check-brand-contact.py` 의 계약과
+       부르는 쪽 전부가 그대로 돈다 — **덧붙이기만** 한다. */
 async function admMergeBrandContact(brandId, obj) {
     try {
         var d = await db.collection('brands').doc(brandId).collection('internal').doc('contact').get();
         if (d.exists) return Object.assign({}, obj, d.data() || {});
+        return obj;                       // 문서가 없다 = 연락처를 아직 안 채웠다
     } catch (e) {
         // 권한·네트워크로 못 읽으면 **조용히 비우지 않고** 원본을 그대로 쓴다.
         console.warn('[brand contact] 못 읽음', brandId, e && e.code);
+        return Object.assign({}, obj, { _contactUnread: (e && e.code) || 'unknown' });
     }
-    return obj;
 }
 
 // 목록 전체에 병합한다. 브랜드 수가 적어 병렬로 한 번에 읽는다.

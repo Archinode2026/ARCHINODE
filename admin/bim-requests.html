@@ -107,6 +107,11 @@ td a:hover { text-decoration: underline; }
 .toast.show { opacity: 1; }
 .toast.error { background: #b91c1c; }
 .toast.success { background: #047857; }
+/* ☆ A-826(브론즈 77차 A-77-4) — 이 쪽에만 `.toast.warn` 이 **없었다**(다른 여섯
+   사본에는 있다). 지금까지는 `'warn'` 을 안 넘겨서 안 터졌지만, 아래에서 경고
+   토스트를 넣는 순간 A-734 가 고친 병 — **경고가 평범한 검정 토스트로 떠서
+   3초 뒤 사라진다** — 이 되살아난다. 경고를 넣기 **전에** 이 줄을 먼저 넣는다. */
+.toast.warn { background: #b45309; }
 
 .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 3000; align-items: center; justify-content: center; padding: 20px; }
 .modal-overlay.active { display: flex; }
@@ -473,6 +478,30 @@ async function approveRequest(id) {
         ? await admMergeBrandContact(brandSnap.id, brandSnap.data() || {})
         : null;
       var brandEmail = brandMerged ? (brandMerged.email || null) : null;
+      /* ★★★ A-826(브론즈 77차 A-77-1) — **A-821 과 같은 침묵의 네 번째다.**
+         `mailToBrand` 는 값이 셋이다: `true` 보냈다 · `false` 예외로 실패 ·
+         `null` **주소가 없어 아예 안 보냈다**. 그런데 아래 토스트 조건이
+         `mailToBrand !== false` 라서 **`null` 을 「괜찮다」 쪽으로 센다** —
+         주소가 없으면 초록 「승인 완료 — 안내 메일을 큐에 넣었습니다」가 뜬다.
+         ☆ 이 메일은 제목이 `[archinodekr Lead Alert]` 인 **리드 통지**다. 즉
+           리드가 유럽 브랜드에 영영 닿지 않는데 어드민은 닿은 줄 안다.
+         ☆☆ 닿을 길이 실제로 있다 — A-480 이 `email` 을 `internal/contact` 로
+           옮겼으므로, 그 문서가 없거나 못 읽히면 `brandEmail` 은 `null` 이다.
+           A-821 이 브랜드 승인 길에서 고친 것과 **같은 원인**이다.
+         ☆☆☆ A-821 B-1 이 세운 가름을 여기서도 지킨다 — 「**알려 줄 주소가
+           없다**」와 「**메일이 실패했다**」는 다른 일이고 어드민이 할 일도
+           다르다(전자는 연락처를 채워야 한다). 변수는 이미 셋을 나눠 들고
+           있었다. **화면에서 합쳐진 것이 결함이었다.** */
+      if (!d.brandId) {
+        mailToBrand = 'no-brand';
+        console.warn('[bim] 브랜드 통지 못 보냄 — 신청에 brandId 가 없다', id);
+      } else if (!brandSnap.exists) {
+        mailToBrand = 'no-brand';
+        console.warn('[bim] 브랜드 통지 못 보냄 — 브랜드 문서가 없다', d.brandId);
+      } else if (!brandEmail) {
+        mailToBrand = 'no-email';
+        console.warn('[bim] 브랜드 통지 못 보냄 — 연락처 주소가 없다', d.brandId);
+      }
       if (brandEmail) {
         await db.collection('mail').add({
           createdAt: firebase.firestore.FieldValue.serverTimestamp(),  // 2026-11-02 QA: 발송 추적용 생성시각
@@ -512,8 +541,16 @@ async function approveRequest(id) {
 
     /* A-573: 전에는 무조건 「메일 발송됨」이라고 했다. 어드민이 그 말을 믿고
        넘어가면 손님은 링크 없이 기다린다. 보낸 것만 보냈다고 적는다. */
-    if (mailToRequester && mailToBrand !== false) {
+    /* ★ A-826 — `mailToBrand` 의 네 값을 **네 가지 말**로 가른다. 전에는
+       `!== false` 하나로 `true`·`null` 을 같이 묶어 초록을 띄웠다. */
+    if (mailToRequester && mailToBrand === true) {
       showToast('승인 완료 — 안내 메일을 큐에 넣었습니다', 'success');
+    } else if (mailToRequester && mailToBrand === 'no-email') {
+      showToast('승인했고 신청자 메일은 넣었습니다 — 다만 이 브랜드에 연락처 주소가 없어 '
+              + '리드 통지를 못 보냈습니다. 브랜드 연락처를 채운 뒤 직접 알려 주세요', 'warn');
+    } else if (mailToRequester && mailToBrand === 'no-brand') {
+      showToast('승인했고 신청자 메일은 넣었습니다 — 다만 이 신청에 연결된 브랜드를 찾을 수 '
+              + '없어 리드 통지를 못 보냈습니다', 'warn');
     } else if (mailToRequester) {
       showToast('승인 완료 — 신청자 메일은 넣었으나 브랜드 통지는 실패했습니다', 'error');
     } else {
