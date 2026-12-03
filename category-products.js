@@ -254,10 +254,24 @@
                    「브랜드 입점」 단추를 내밀었다. 찾으러 온 사람에게 팔러 오라고 한 셈이다.
                    먼저 **손님이 지금 할 수 있는 일**을 준다 — 소싱 문의와 상위 분류 둘러보기.
                    입점 안내는 작은 글씨로 맨 아래 남긴다(브랜드가 들어올 수도 있으니). */
+                /* ★ A-834(브론즈 78차 중-7): 영어 문구가 **늘 「this subcategory」**
+                   였다. 이 파일은 대분류 10쪽과 소분류 67쪽에서 **같이** 돌므로,
+                   영어로 「Furniture」 대분류를 열면 「No products listed in **this
+                   subcategory**」가 떠서 손님이 **소분류로 잘못 들어왔다고 읽는다.**
+                   한국어 「이 분류에는…」은 양쪽에 다 맞아서 아무도 안 걸렸다 —
+                   한쪽 언어만 틀린 자리는 그 언어로 안 보면 안 보인다.
+                   ☆ `data-subcategory` 는 소분류 쪽에만 있다(`:20`) — 그것으로 가른다.
+                     한국어도 「소분류」/「분류」로 정확히 가른다. */
+                const emptyEn = subcategory
+                    ? 'No products listed in this subcategory yet. Tell us what you are looking for and we will ask European brands directly.'
+                    : 'No products listed in this category yet. Tell us what you are looking for and we will ask European brands directly.';
+                const emptyKo = subcategory
+                    ? '이 소분류에는 아직 등록된 제품이 없습니다. 찾으시는 자재를 알려 주시면 유럽 브랜드에 직접 확인해 드립니다.'
+                    : '이 분류에는 아직 등록된 제품이 없습니다. 찾으시는 자재를 알려 주시면 유럽 브랜드에 직접 확인해 드립니다.';
                 container.innerHTML = `
                 <div class="cp-empty">
                     <i class="fas fa-box-open"></i>
-                    <p data-en="No products listed in this subcategory yet. Tell us what you are looking for and we will ask European brands directly." data-ko="이 분류에는 아직 등록된 제품이 없습니다. 찾으시는 자재를 알려 주시면 유럽 브랜드에 직접 확인해 드립니다.">No products listed in this subcategory yet. Tell us what you are looking for and we will ask European brands directly.</p>
+                    <p data-en="${emptyEn}" data-ko="${emptyKo}">${emptyEn}</p>
                     <div class="cp-empty-actions">
                         <a href="${base}sourcing-inquiry.html" class="pill-btn" data-en="Send a sourcing inquiry" data-ko="소싱 문의 남기기">Send a sourcing inquiry</a>
                         ${parentUrl() ? `<a href="${parentUrl()}" class="cp-empty-alt" data-en="Browse the whole category" data-ko="상위 분류 전체 둘러보기">Browse the whole category</a>` : ''}
