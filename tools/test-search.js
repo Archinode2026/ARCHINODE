@@ -28,8 +28,9 @@ const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
-const SRC = fs.readFileSync(path.join(ROOT, 'search.js'), 'utf8');
-const GATE_SRC = fs.readFileSync(path.join(ROOT, 'brand-gate.js'), 'utf8');
+/* let 인 까닭: 8절의 깨뜨리기가 방어막을 옛 모양으로 되돌려 끼운다(A-830). */
+let SRC = fs.readFileSync(path.join(ROOT, 'search.js'), 'utf8');
+let GATE_SRC = fs.readFileSync(path.join(ROOT, 'brand-gate.js'), 'utf8');
 
 /* 한 경우가 비동기로 터져도 **뒤 시험이 계속 돌게** 한다. search.js 의 렌더는
    프라미스 콜백에서 불리므로, 거기서 던지면 기본값으로는 node 가 그 자리에서
@@ -101,10 +102,12 @@ function makeEnv(opts) {
     createElement(t) { return El(t); }
   };
 
+  const warns = [];
   const sandbox = {
     window: { location: { pathname: '/index.html' }, addEventListener() {}, innerWidth: 1200 },
     document: doc,
-    console: { log() {}, warn() {}, error() {} },
+    console: { log() {}, warn(...a) { warns.push(a.map(String).join(' ')); },
+               error(...a) { warns.push('error: ' + a.map(String).join(' ')); } },
     localStorage: opts.noStorage ? null : {
       _m: stored ? Object.assign({}, stored) : {},
       getItem(k) { return k in this._m ? this._m[k] : null; },
@@ -121,7 +124,12 @@ function makeEnv(opts) {
       };
     },
     firebase: {},
-    db: {
+    /* ★ A-830: `dbNull` 은 **Firestore SDK 가 안 실린 쪽**을 흉내 낸다 —
+       `firebase-config.js:42` 가 A-056 이후 그런 쪽에서 `db = null` 을 넣는다.
+       매거진 기사 131쪽 + `auth/reset-password.html` = **132쪽**이 그 쪽이다.
+       이 선택지가 없던 동안, 46개 시험이 모두 통과하는데도 그 132쪽의 검색은
+       **첫 검색에서 가리개가 통째로 비었다.** 시험이 늘 `db` 를 주었기 때문이다. */
+    db: opts.dbNull ? null : {
       /* A-511: 전에는 **컬렉션 이름을 안 보고** 늘 brands 를 돌려줬다.
          제품 색인이 생긴 뒤로는 그러면 제품 자리에 브랜드가 들어가
          시험이 거짓으로 통과한다. 이름대로 돌려준다. */
@@ -145,7 +153,7 @@ function makeEnv(opts) {
     Object.defineProperty(sandbox, 'localStorage', { get() { throw new Error('denied'); } });
   }
 
-  return { sandbox, input, results, doc, thrown };
+  return { sandbox, input, results, doc, thrown, warns };
 }
 
 async function run(opts, query) {
@@ -171,7 +179,7 @@ async function run(opts, query) {
   const html = env.results.innerHTML;
   return {
     count: (html.match(/search-result-item/g) || []).length,
-    html, errs,
+    html, errs, warns: env.warns,
     korean: (html.match(/[가-힣]/g) || []).length,
     text: html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
   };
@@ -429,6 +437,68 @@ const BRANDS_REAL = [
   r = await run({ htmlLang: 'ko', staticIndex: STATIC, brands: BRANDS_REAL }, 'zzzzqqqq');
   ok('없는 말을 치면 빈 상태 안내가 뜬다 (빈 화면이 아니다)', r.html.length > 0 && r.count === 0,
      'HTML ' + r.html.length + '자, 결과 ' + r.count + '건');
+
+  console.log('\n[8] Firestore 가 안 실린 쪽 (db === null) — 132쪽');
+  /* ★★★ A-830(브론즈 78차 상-1, 라이브 재현 2026-12-03). 실측으로 본 것:
+       첫 검색 → 가리개가 **「×」 하나뿐**. 결과도, 「결과가 없습니다」도, 오류도
+       없다. 둘째 검색부터 「일부 자료를 불러오지 못해…」가 뜨지만 카테고리
+       결과는 끝까지 안 나온다. 콘솔에는 **거짓 진단** 「파싱 실패」와 **잡히지
+       않은 TypeError** 가 하나씩 남는다.
+     ☆ 사슬: `db === null` → `typeof db === 'undefined'` 방어막이 안 걸림 →
+       `approvedBrands(db)` 가 `db.collection()` 에서 **동기로** 던짐 → 그 예외가
+       `JSON.parse` 를 감싼 `try` 로 올라가 「파싱 실패」로 기록됨 → `giveUp` 이
+       `callback()` 을 두 번째로 불러 그것이 `catch` 밖에서 **새어 나감** →
+       `renderResults` 가 한 번도 안 불림. */
+  r = await run({ htmlLang: 'ko', staticIndex: STATIC, brands: BRANDS_REAL, dbNull: true }, '욕실');
+  ok('★ 8 db 가 null 이어도 **첫 검색**에 결과가 그려진다', r.count > 0,
+     '결과 ' + r.count + '건 · HTML ' + r.html.length + '자');
+  ok('★ 8 던진 것이 밖으로 새지 않는다', r.errs.length === 0, r.errs.join(' / '));
+  ok('★ 8 「파싱 실패」로 잘못 진단하지 않는다',
+     r.warns.join('\n').indexOf('파싱 실패') === -1, r.warns.join(' | '));
+  ok('8 카테고리(정적 색인) 결과는 그대로 나온다', /욕실/.test(r.text), r.text.slice(0, 90));
+  /* ★ 결과가 **있을 때**는 카테고리를 보여 주고, 브랜드 낱말을 쳐서 **0건일 때**
+     「없다」고 말하지 않는지가 핵심이다 — A-746 의 「없다 vs 못 봤다」. */
+  const z = await run({ htmlLang: 'ko', staticIndex: STATIC, brands: BRANDS_REAL, dbNull: true },
+                      'teckell');
+  ok('★ 8 브랜드 낱말이 0건일 때 「없다」고 말하지 않는다',
+     !/검색 결과가 없습니다/.test(z.text), z.text.slice(0, 140));
+  ok('★ 8 되풀이를 권하지 않고 되는 자리로 보낸다 (다시 쳐도 안 바뀌므로)',
+     /카테고리만/.test(z.text) && /홈에서 검색/.test(z.text)
+       && !/다시 시도/.test(z.text), z.text.slice(0, 160));
+
+  /* ★★ 깨뜨리기 — **두 겹을 따로 건드려** 각 겹이 무엇을 막는지 가른다.
+     A-830 은 ㄱ) `search.js` 의 방어막(`typeof` → `!db`) ㄴ) `brand-gate.js` 가
+     `db` 없이 불리면 **동기로 던지지 않고 거절한다**, 둘을 같이 넣었다.
+     한 겹만 되돌려 보면 **다른 겹이 실제로 값을 하는지** 알 수 있다. */
+  {
+    const savedS = SRC, savedG = GATE_SRC;
+    const brokenGuard = SRC.replace(
+      "typeof firebase === 'undefined' || !db || !window.archiBrandGate",
+      "typeof firebase === 'undefined' || typeof db === 'undefined' || !window.archiBrandGate");
+    const brokenGate = GATE_SRC.replace(/if \(!db\) \{[\s\S]*?\n        \}/, '');
+    ok('8 깨뜨리기 — 방어막 줄을 찾았다', brokenGuard !== SRC);
+    ok('8 깨뜨리기 — 문의 거절 줄을 찾았다', brokenGate !== GATE_SRC);
+
+    /* ㄱ) 방어막만 되돌린다 → **문의 둘째 겹이 막아야 한다**(예외가 아니라 거절) */
+    SRC = brokenGuard;
+    const g1 = await run({ htmlLang: 'ko', staticIndex: STATIC, brands: BRANDS_REAL, dbNull: true }, '욕실');
+    SRC = savedS;
+    ok('★ 8 방어막만 빠져도 **문의 둘째 겹**이 막는다 (예외가 안 샌다)',
+       g1.errs.length === 0 && g1.count > 0
+         && g1.warns.join('\n').indexOf('파싱 실패') === -1,
+       '결과 ' + g1.count + '건 · 예외 ' + g1.errs.length + '건');
+
+    /* ㄴ) **두 겹을 다 되돌린다** → 라이브에서 본 증상이 돌아와야 한다.
+       안 돌아오면 이 절은 아무것도 지키지 않는 눈이다. */
+    SRC = brokenGuard; GATE_SRC = brokenGate;
+    const g2 = await run({ htmlLang: 'ko', staticIndex: STATIC, brands: BRANDS_REAL, dbNull: true }, '욕실');
+    SRC = savedS; GATE_SRC = savedG;
+    ok('★★ 8 두 겹을 다 빼면 라이브에서 본 증상이 돌아온다 (빈 결과 · 샌 예외 · 거짓 「파싱 실패」)',
+       g2.count === 0 || g2.errs.length > 0
+         || g2.warns.join('\n').indexOf('파싱 실패') !== -1,
+       '결과 ' + g2.count + '건 · 예외 ' + g2.errs.length + '건 · 경고 '
+         + g2.warns.join(' | ').slice(0, 90));
+  }
 
   console.log('\n────────────────────────────────────────');
   if (fails.length) {

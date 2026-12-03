@@ -162,13 +162,27 @@
     }
     xhr.onload = function() {
       if (xhr.status !== 200) { giveUp('HTTP ' + xhr.status); return; }
+      /* ★★★ A-830: `callback()` 은 **try 밖에** 있어야 한다.
+         안에 있던 동안 생긴 일(2026-12-03 라이브 실측, 매거진 131쪽 + 비밀번호
+         재설정 = 132쪽): `callback()` → `loadBrandIndex()` → `db.collection()` 이
+         `db === null` 에서 **동기로 TypeError** 를 던졌고, 그 예외가 이 `catch` 로
+         올라와 **「파싱 실패」로 잘못 진단**됐다. 색인은 93,450자를 멀쩡히 읽어
+         `JSON.parse` 도 성공한 상태였다 — **죄 없는 자리를 범인으로 적은 것이다.**
+         게다가 `giveUp` 이 `callback()` 을 **두 번째로** 부르고, 그 두 번째가
+         `catch` 밖이라 TypeError 가 **잡히지 않고 새어 나갔다**. 둘 다 터지는 바람에
+         `renderResults` 가 한 번도 안 불려 **첫 검색의 가리개가 통째로 비었다** —
+         결과도, 「결과가 없습니다」도, 오류도 없었다.
+         ☆ 배운 것: **`try` 가 뜻한 것보다 많이 감싸고 있었다.** 감싸려던 것은
+         `JSON.parse` 하나인데, 그 안에 콜백 전체(=검색기 나머지 전부)가 들어 있었다.
+         A-822(막는 자를 면제 뒤에 두면 막지 못한다)와 같은 결의 잘못이다. */
       try {
         searchData = JSON.parse(xhr.responseText);
         isLoaded = true;
-        callback();
       } catch(e) {
         giveUp('파싱 실패: ' + e.message);
+        return;
       }
+      callback();
     };
     xhr.onerror = function() { giveUp('네트워크 오류'); };
     xhr.ontimeout = function() { giveUp('시간 초과'); };
@@ -186,9 +200,20 @@
       setTimeout(function() { callback(); }, 300);
       return;
     }
-    if (typeof firebase === 'undefined' || typeof db === 'undefined' || !window.archiBrandGate) {
+    /* ★★ A-830: `typeof db === 'undefined'` 는 **null 을 못 거른다**
+       (`typeof null === 'object'`). `firebase-config.js:42` 가 A-056 이후로
+       Firestore SDK 가 안 실린 쪽에서 `db = null` 을 넣으므로, 이 방어막은
+       **그 쪽에서 한 번도 걸리지 않았다** — 132쪽이 그 쪽이다. `!db` 로 바꾼다. */
+    if (typeof firebase === 'undefined' || !db || !window.archiBrandGate) {
       // Firebase not loaded on this page; degrade gracefully with no brand results.
       // A-695: 브랜드 색인도 이제 문을 거쳐 읽으므로 문이 없으면 같이 물러난다.
+      /* ★★ A-830: **조용히 물러나지 않는다.** 이 길로 오는 132쪽에서 손님이
+         「teckell」을 치면 브랜드·제품은 구조적으로 0건인데 화면은 「검색 결과가
+         없습니다」라고 말했다 — A-746 이 없앤 **「없다 vs 못 봤다」** 가 여기
+         그대로 있었다. 다만 까닭이 **일시적 실패와 다르다**: 연결 문제가 아니라
+         이 쪽에 Firestore 가 안 실린 것이어서, 「다시 시도해 주세요」는 **틀린
+         안내**다(다시 쳐도 영원히 같다). 그래서 사유를 따로 적어 문구를 가른다. */
+      searchDegraded.push('no-firestore');
       brandIndex = [];
       callback();
       return;
@@ -248,7 +273,10 @@
       callback();
       return;
     }
-    if (typeof firebase === 'undefined' || typeof db === 'undefined') {
+    /* A-830: 같은 잘못이 제품 색인에도 있었다 — `db === null` 이면
+       `db.collection('products')` 가 `Promise.all` 배열을 만드는 중에 터진다.
+       사유는 브랜드 쪽에서 이미 적었으므로 여기서 또 적지 않는다(중복 방지). */
+    if (typeof firebase === 'undefined' || !db) {
       productIndex = [];
       callback();
       return;
@@ -484,7 +512,18 @@
         /* A-746: 못 본 자료가 있으면 **「없다」고 말하지 않는다.** 없는 것과
            못 본 것은 손님에게 완전히 다른 뜻이다 — 「없다」를 읽으면 다시
            찾아보지 않는다. 다시 시도할 길을 주고, 대안 길(소싱 문의)도 준다. */
-        if (searchDegraded.length) {
+        /* ★ A-830: 까닭에 따라 **다른 말을 한다.** `no-firestore` 는 이 쪽이
+           브랜드·제품을 아예 못 읽는 경우(매거진 기사 등 132쪽)로, 다시 시도해도
+           바뀌지 않는다 — 그래서 되풀이를 권하지 않고 **되는 자리로 보낸다.** */
+        if (searchDegraded.indexOf('no-firestore') !== -1) {
+          resultsContainer.innerHTML = '<div class="search-no-results" role="alert">' +
+            (lang === 'ko'
+              ? '이 쪽에서는 <strong>카테고리만</strong> 검색됩니다. ' +
+                '브랜드·제품을 찾으시려면 <a href="/">홈에서 검색</a>해 주세요.'
+              : 'This page searches <strong>categories only</strong>. ' +
+                'To find brands and products, <a href="/">search from the home page</a>.') +
+            '</div>';
+        } else if (searchDegraded.length) {
           resultsContainer.innerHTML = '<div class="search-no-results" role="alert">' +
             (lang === 'ko'
               ? '일부 자료를 불러오지 못해 검색이 불완전합니다. 연결을 확인하고 다시 시도해 주세요.'

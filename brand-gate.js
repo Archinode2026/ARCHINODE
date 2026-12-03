@@ -48,6 +48,18 @@
      *  그래서 문을 검색에 다는 값이 **추가 읽기 0** 이다. */
     function approvedBrands(db) {
         if (cache) return Promise.resolve(cache);
+        /* ★★ A-830: `db` 가 없으면 **거절한 약속**을 돌려준다 — 동기로 던지지
+           않는다. 전에는 아래 `db.collection(...)` 이 `db === null` 에서 곧바로
+           TypeError 를 던졌고, 그러면 부르는 쪽의 `.then(...).catch(...)` 가
+           **붙을 기회조차 없어** 예외가 그 함수 밖으로 새어 나갔다(2026-12-03
+           라이브 실측). 부르는 쪽의 방어막을 고치는 것과 **별개로** 문도 스스로를
+           지켜야 한다 — 방어막은 또 빠질 수 있고, 그때 조용히 새는 것보다
+           **잡을 수 있게 실패하는 것**이 낫다. */
+        if (!db) {
+            return Promise.reject(new Error(
+                'brand-gate: 이 쪽에 Firestore 가 실려 있지 않습니다 ' +
+                '(firebase-firestore-compat 누락 — db 가 null)'));
+        }
         if (pending) return pending;
         pending = db.collection('brands')
             .where('status', '==', 'approved')
