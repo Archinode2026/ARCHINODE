@@ -306,10 +306,185 @@ function finish() {
     for (const f of fails) console.log('  ◀ ' + f);
     process.exit(1);
   }
-  console.log('통과: ' + pass + '건 — 앵커·치환·문가름·사진 빌리기까지');
+  console.log('통과: ' + pass + '건 — 앵커·치환·문가름·사진 빌리기 · 손잡이의 표시와 ETag');
 }
 
-section7().then(finish).catch((e) => {
-  fails.push('7절이 터졌다 — ' + (e && e.message));
+/* ── 8. 손잡이(default)를 **진짜로 돌린다** — 표시와 ETag ────────────────────
+   ★ 왜 8절이 필요한가(A-828): 1~7절은 `__test` 이음새만 돌려서 **손잡이를 한 번도
+     돌리지 않았다.** 그런데 응답 헤더를 정하는 곳은 손잡이뿐이다. 그 결과:
+     ㄱ) 밖에서 이 함수가 도는지 알 길이 없었고(표시가 없었다)
+     ㄴ) 본문을 고치고도 원본 **ETag 를 그대로 내보내는 결함**이 아무 눈에도 안
+        걸렸다 — 사이트맵에서 A-818 로 고친 바로 그 결함인데 **처방이 이쪽에는
+        오지 않았다**(A-730 과 같은 모양).
+   ☆ 그래서 `Headers`·`Response` 를 흉내 내어 손잡이를 실제로 부른다. 1~7절의
+     모래상자는 이 둘을 빈 함수로 두므로 **손잡이를 부르면 터진다** — 즉 「시험이
+     있었다」가 아니라 「시험이 그 자리를 안 봤다」였다. */
+async function section8() {
+  function FakeHeaders(init) {
+    this.m = new Map();
+    if (init && init.m) init.m.forEach((v, k) => { this.m.set(k, v); });
+  }
+  FakeHeaders.prototype.get = function (k) {
+    const v = this.m.get(String(k).toLowerCase());
+    return v === undefined ? null : v;
+  };
+  FakeHeaders.prototype.set = function (k, v) {
+    this.m.set(String(k).toLowerCase(), String(v));
+  };
+  FakeHeaders.prototype.delete = function (k) { this.m.delete(String(k).toLowerCase()); };
+
+  function FakeResponse(body, init) {
+    this.body = body;
+    this.status = (init && init.status) || 200;
+    this.statusText = (init && init.statusText) || '';
+    this.headers = (init && init.headers) || new FakeHeaders();
+  }
+  FakeResponse.prototype.text = async function () { return this.body; };
+
+  /* 진짜 쪽의 머리를 쓴다 — 앵커가 바뀌면 여기서도 운다 */
+  const realHead = fs.readFileSync(path.join(ROOT, 'products', 'view.html'), 'utf8');
+
+  function build(fetchHandler) {
+    const sandbox = {
+      fetch: async (url) => {
+        const r = fetchHandler(String(url));
+        if (r === 'throw') throw new Error('그물이 끊겼다');
+        if (!r) return { ok: false, status: 404, json: async () => null };
+        return { ok: true, status: 200, json: async () => r };
+      },
+      AbortController: function () { this.signal = {}; this.abort = () => {}; },
+      setTimeout, clearTimeout, URL,
+      Headers: FakeHeaders, Response: FakeResponse
+    };
+    return vm.runInNewContext(src + '\n({ __test: __test, __default: __default })', sandbox);
+  }
+
+  async function run(fetchHandler, opts) {
+    const o = opts || {};
+    const mod = build(fetchHandler);
+    const h = new FakeHeaders();
+    h.set('content-type', o.ct || 'text/html; charset=utf-8');
+    h.set('etag', 'W/"original-stamp"');
+    h.set('content-length', '12345');
+    h.set('content-md5', 'abc==');
+    const body = o.body !== undefined ? o.body : realHead;
+    const res = new FakeResponse(body, { status: 200, statusText: 'OK', headers: h });
+    const out = await mod.__default(
+      { url: 'https://archinodekr.com' + (o.path || '/products/view.html?id=P1') },
+      { next: async () => res });
+    return { out, before: body };
+  }
+
+  const S = (v) => ({ stringValue: v });
+  const PROD = { fields: { name: S('Kristall'), brandName: S('TECKELL'),
+    description: S('멋진 탁자'), imageUrl: S('https://img/a.jpg'),
+    brandId: S('BRAND1') } };
+  const okBrand = (u) => {
+    if (u.indexOf('/documents/products/P1') !== -1) return PROD;
+    if (u.indexOf('/documents/brands/BRAND1') !== -1) return { fields: { brandName: S('TECKELL') } };
+    return null;
+  };
+
+  /* ㄱ) 승인된 브랜드 → 심고, 표시는 patched, **ETag 를 지운다** */
+  {
+    const { out, before } = await run(okBrand);
+    ok('8ㄱ 표시가 patched 다', out.headers.get('x-archinode-meta') === 'patched',
+       String(out.headers.get('x-archinode-meta')));
+    ok('★ 8ㄱ 본문을 고쳤으면 ETag 를 지운다', out.headers.get('etag') === null,
+       String(out.headers.get('etag')));
+    ok('8ㄱ content-md5 도 지운다', out.headers.get('content-md5') === null);
+    ok('8ㄱ content-length 를 지운다', out.headers.get('content-length') === null);
+    ok('8ㄱ 본문이 실제로 바뀌었다', out.body !== before);
+    ok('8ㄱ 제품 이름이 들어갔다', out.body.indexOf('Kristall') !== -1);
+  }
+
+  /* ㄴ) A-688 문에 막힘 → 안 고치고, 까닭을 적고, **ETag 는 남긴다** */
+  {
+    const { out, before } = await run((u) =>
+      u.indexOf('/documents/products/P1') !== -1 ? PROD : null);
+    ok('8ㄴ 표시가 nopatch gated 다',
+       out.headers.get('x-archinode-meta') === 'nopatch gated',
+       String(out.headers.get('x-archinode-meta')));
+    ok('★ 8ㄴ 안 고쳤으면 ETag 를 남긴다 (캐시를 살린다)',
+       out.headers.get('etag') === 'W/"original-stamp"',
+       String(out.headers.get('etag')));
+    ok('8ㄴ 본문이 글자 하나까지 같다', out.body === before);
+  }
+
+  /* ㄷ) 문서가 없음 */
+  {
+    const { out } = await run(() => null);
+    ok('8ㄷ 표시가 nopatch no-doc 다',
+       out.headers.get('x-archinode-meta') === 'nopatch no-doc',
+       String(out.headers.get('x-archinode-meta')));
+    ok('8ㄷ ETag 를 남긴다', out.headers.get('etag') === 'W/"original-stamp"');
+  }
+
+  /* ㄹ) 앵커가 없는 HTML → 심을 것은 있는데 꽂을 자리가 없다.
+     ★ 이것이 「m 이 있으면 심었다」로 판정하면 **거짓으로 patched 가 되는** 자리다. */
+  {
+    const { out, before } = await run(okBrand,
+      { body: '<!doctype html><html><head><title>x</title></head><body>y</body></html>' });
+    ok('★ 8ㄹ 앵커를 못 찾으면 patched 라 하지 않는다',
+       out.headers.get('x-archinode-meta') === 'nopatch anchors',
+       String(out.headers.get('x-archinode-meta')));
+    ok('8ㄹ 본문이 그대로다', out.body === before);
+    ok('8ㄹ ETag 를 남긴다', out.headers.get('etag') === 'W/"original-stamp"');
+  }
+
+  /* ㅁ) Firestore 가 터짐 */
+  {
+    const { out, before } = await run(() => 'throw');
+    const mk = String(out.headers.get('x-archinode-meta'));
+    ok('8ㅁ 터지면 까닭을 적는다', mk === 'nopatch error' || mk === 'nopatch no-doc', mk);
+    ok('8ㅁ 터져도 쪽은 그대로 나간다', out.body === before);
+    ok('8ㅁ 터져도 ETag 를 남긴다', out.headers.get('etag') === 'W/"original-stamp"');
+  }
+
+  /* ㅂ) id 가 없으면 원본 응답을 **그대로** 돌려준다 (표시도 안 붙는다) */
+  {
+    const { out } = await run(okBrand, { path: '/products/view.html' });
+    ok('8ㅂ id 가 없으면 원본 응답 그대로다', out.headers.get('x-archinode-meta') === null,
+       String(out.headers.get('x-archinode-meta')));
+    ok('8ㅂ content-length 도 손대지 않는다', out.headers.get('content-length') === '12345');
+  }
+
+  /* ㅅ) HTML 이 아니면 손대지 않는다 */
+  {
+    const { out } = await run(okBrand, { ct: 'application/json', body: '{}' });
+    ok('8ㅅ HTML 이 아니면 원본 그대로다', out.headers.get('x-archinode-meta') === null);
+  }
+
+  /* ㅇ) 깨뜨리기 — ETag 를 **지우지 않는 쪽으로** 되돌리면 ㄱ이 울어야 한다 */
+  {
+    /* 지우는 줄을 **아무 일도 안 하는 줄**로 바꾼다. 주석으로 바꾸면 그 문자열에
+       주석 기호가 들어가 `check-comment-blinders.py`(A-775)가 운다 — 면제 대신
+       기호를 안 쓰는 쪽을 고른다(A-822). */
+    const broken = src.replace("    headers.delete('etag');", '    void 0;');
+    ok('8ㅇ 깨뜨리기 — etag 지우는 줄을 찾았다', broken !== src);
+    const sandbox = {
+      fetch: async (u) => {
+        const r = okBrand(String(u));
+        if (!r) return { ok: false, status: 404, json: async () => null };
+        return { ok: true, status: 200, json: async () => r };
+      },
+      AbortController: function () { this.signal = {}; this.abort = () => {}; },
+      setTimeout, clearTimeout, URL, Headers: FakeHeaders, Response: FakeResponse
+    };
+    const mod = vm.runInNewContext(broken + '\n({ __default: __default })', sandbox);
+    const h = new FakeHeaders();
+    h.set('content-type', 'text/html');
+    h.set('etag', 'W/"original-stamp"');
+    const res = new FakeResponse(realHead, { status: 200, headers: h });
+    const out = await mod.__default({ url: 'https://archinodekr.com/products/view.html?id=P1' },
+                                    { next: async () => res });
+    ok('★ 8ㅇ 깨뜨린 쪽에서는 ETag 가 남는다 — 8ㄱ 이 진짜로 그것을 본다',
+       out.headers.get('etag') === 'W/"original-stamp"',
+       String(out.headers.get('etag')));
+  }
+}
+
+section7().then(section8).then(finish).catch((e) => {
+  fails.push('7·8절이 터졌다 — ' + (e && e.message) + '\n' + (e && e.stack));
   finish();
 });

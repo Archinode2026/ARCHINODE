@@ -225,11 +225,15 @@ async function borrowBrandImage(brandId) {
   return '';
 }
 
-/* 쪽 하나에 심을 것을 다 만든다. **null 이면 아무것도 바꾸지 않는다.** */
-async function buildMeta(spec, id) {
+/* 쪽 하나에 심을 것을 다 만든다. **null 이면 아무것도 바꾸지 않는다.**
+   `note` 는 **안 고친 까닭**을 받아 가는 그릇이다(없어도 된다 — 기존 부름과
+   `__test` 가 그대로 돈다). A-828: 밖에서 「문에 막힌 것」과 「문서가 없는 것」과
+   「함수가 아예 안 도는 것」을 **가릴 수 있어야** 한다. */
+async function buildMeta(spec, id, note) {
+  const n = note || {};
   const f = await loadDoc(spec.col, id);
-  if (!f) return null;
-  if (spec.gate && !(await gateBrand(f))) return null;
+  if (!f) { n.why = 'no-doc'; return null; }
+  if (spec.gate && !(await gateBrand(f))) { n.why = 'gated'; return null; }
   const m = spec.meta(f);
   m.desc = clean(m.desc);
   if (!m.image && spec.imageFromProducts) {
@@ -316,7 +320,10 @@ export default async (request, context) => {
   try { url = new URL(request.url); } catch (e) { /* 아래에서 그냥 지나간다 */ }
   const spec = url ? SPECS[url.pathname] : null;
   const id = url ? url.searchParams.get('id') : null;
-  const pending = (spec && id) ? buildMeta(spec, id).catch(() => null) : null;
+  const note = {};
+  const pending = (spec && id)
+    ? buildMeta(spec, id, note).catch(() => { note.why = 'error'; return null; })
+    : null;
 
   const res = await context.next();
 
@@ -328,19 +335,49 @@ export default async (request, context) => {
   let html;
   try { html = await res.text(); } catch (e) { return res; }
 
+  let patched = false;
   try {
     const m = await pending;
     if (m) {
       const canonical = SITE + url.pathname + '?id=' + encodeURIComponent(id);
-      html = inject(html, m, canonical);
+      const after = inject(html, m, canonical);
+      /* ★ 「심었다」를 **글자가 실제로 바뀌었는지로** 판정한다. `inject` 는 앵커를
+         못 찾으면 아무것도 안 바꾸고 조용히 돌아오므로, `m` 이 있다고 심은 것이
+         아니다 — 그 자리를 `anchors` 로 적어 밖에서 보이게 한다(A-828). */
+      patched = after !== html;
+      if (!patched) note.why = 'anchors';
+      html = after;
     }
   } catch (e) {
     /* 패치 실패 — 받아 둔 원본을 그대로 내보낸다. 쪽은 멀쩡히 열리고 JS 가
        사람에게는 올바른 제목을 보여 준다. 잃는 것은 크롤러용 메타뿐이다. */
+    note.why = note.why || 'error';
   }
 
   const headers = new Headers(res.headers);
-  headers.delete('content-length');     // 글자를 바꿨으므로 길이가 달라진다
+  headers.delete('content-length');     // 스트림을 글자로 받았으므로 길이가 다르다
+
+  /* ★★ A-828: **밖에서 이 함수가 도는지 알 수 있게** 표시를 남긴다.
+     표시가 없던 동안은 「안 고쳐진 쪽」이 ㄱ) 함수가 배포 안 됨 ㄴ) A-688 문에
+     막힘 ㄷ) 문서 없음 ㄹ) 앵커 못 찾음 중 **무엇인지 가릴 수 없었다** — 라이브
+     실측에서 `?id=` 가 있든 없든 ETag·본문 길이가 똑같이 나와도 까닭을 알 수
+     없었다. 사이트맵(A-818)에는 같은 표시를 달아 두고 이쪽만 빠져 있었다. */
+  headers.set('x-archinode-meta',
+              patched ? 'patched' : ('nopatch ' + (note.why || 'no-id')));
+
+  /* ★★★ 본문을 고쳤으면 **원본의 도장을 지운다.** ETag 는 「이 본문」의 지문인데
+     우리가 본문을 바꿨으므로 더 이상 맞지 않는다 — 남겨 두면 중간 캐시나 손님의
+     조건부 요청이 **고치기 전 본문**을 돌려줄 수 있다. 같은 문제를 사이트맵에서
+     A-818 로 고쳤는데 **이쪽에는 처방이 안 왔다**(A-730 과 같은 모양 —
+     처방이 한쪽에만 간다).
+     ☆ 안 고쳤으면 **지우지 않는다**: 본문이 원본과 글자 하나까지 같으므로 도장도
+     맞고, 캐시를 그대로 살리는 것이 손님에게 빠르다. 지금은 승인 브랜드가 0이라
+     거의 모든 상세 쪽이 이 길로 간다. */
+  if (patched) {
+    headers.delete('etag');
+    headers.delete('content-md5');
+  }
+
   return new Response(html, {
     status: res.status, statusText: res.statusText, headers
   });
