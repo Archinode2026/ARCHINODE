@@ -3017,6 +3017,22 @@ body.mag .article-card-body p {
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
 body.mag .article-card-date { font-size: 0.7rem; color: var(--ink-soft); font-weight: 500; letter-spacing: 0.04em; }
+/* ★★ A-842(브론즈 79차 상-4): `for-brands.html` 이 **두 번** 「브랜드 아티클은
+   **언제나** 스폰서 라벨이 붙는다」고 적어 두고, 저장소 전체에 `sponsored`·
+   `스폰서`·`advertorial`·`브랜드 제공` 어느 낱말도 **그 두 줄 밖에는 0건**이었다.
+   바로 같은 문단이 「우리 편집 기사는 팔지 않는다, 그래서 한국 건축사가 읽는다」고
+   신뢰를 세우는데 **그 신뢰를 지탱하는 라벨이 없었다** — 브랜드에게는 「내 기사가
+   광고로 표시된다」는 기대를, 독자에게는 **표시되지 않은 광고**를 남긴다.
+   ☆ 약속을 걷는 대신 **참으로 만들었다.** `articles` 컬렉션은 설계상 브랜드 글만
+     담는다(`docs/articles-schema.md`: `brandId` 필수, `create` 는 `brandId ===
+     auth.uid` 강제) — 즉 이 컬렉션에서 그려지는 **모든** 카드·본문에 라벨이 붙는다.
+     편집 기사 130편은 정적 파일이고 featured 한 편은 쪽에 박혀 있어 해당 없다. */
+.article-card-sponsored,
+.ma-sponsored {
+  display: inline-block; font-size: 0.62rem; font-weight: 700; letter-spacing: 0.1em;
+  text-transform: uppercase; padding: 2px 7px; border: 1px solid currentColor;
+  color: var(--ink-soft); margin-right: 8px; vertical-align: 1px;
+}
 
 /* ── 소식받기 — 메인과 같은 왼쪽 정렬 + 알약 ── */
 body.mag .mag-newsletter h2 {

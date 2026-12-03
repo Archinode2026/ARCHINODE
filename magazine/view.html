@@ -52,6 +52,8 @@
 .ma-meta { display:flex; align-items:center; gap:16px; padding:20px 0; border-bottom:1px solid var(--gray-200); margin-bottom:40px; font-size:0.82rem; color:var(--ink-soft); }
 .ma-meta a { color:var(--accent-ink); font-weight:600; text-decoration:none; }
 .ma-meta a:hover { text-decoration:underline; }
+/* A-842: 스폰서 라벨 — `for-brands.html` 이 「언제나 라벨이 붙는다」고 약속한 그 라벨. */
+.ma-sponsored { display:inline-block; font-size:0.62rem; font-weight:700; letter-spacing:0.1em; text-transform:uppercase; padding:2px 7px; border:1px solid currentColor; }
 
 .ma-content { max-width:760px; margin:0 auto; padding-bottom:80px; }
 .ma-content p { font-size:1rem; color:var(--gray-700); line-height:2; margin-bottom:24px; }
@@ -406,6 +408,11 @@ function renderArticle(a) {
         </div>
 
         <div class="ma-meta">
+            <!-- A-842: 스폰서 라벨. 이 쪽은 articles 컬렉션만 그린다
+                 (편집 기사 130편은 정적 파일) - 그래서 늘 붙는다.
+                 주석에 백틱을 쓰지 않는다: 이 조각은 템플릿 리터럴 안이라
+                 백틱 하나가 리터럴을 끊어 화면이 통째로 죽는다(A-775). -->
+            <span class="ma-sponsored" data-en="Sponsored" data-ko="브랜드 제공">Sponsored</span>
             <span data-en="${tagEn}" data-ko="${tagKo}">${tagEn}</span>
             <span>·</span>
             ${brandLinkOpen}${escapeHtml(a.brandName || '')}${brandLinkClose}

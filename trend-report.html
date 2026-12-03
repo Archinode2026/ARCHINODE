@@ -453,7 +453,10 @@ fadeEls.forEach(el => fadeObserver.observe(el));
       '<div class="article-card-img"><img src="' + esc(img) + '" alt="" loading="lazy">' + tagHtml + '</div>' +
       '<div class="article-card-body"><h3>' + esc(side.title) + '</h3>' +
       '<p>' + esc((side.excerpt||'').substring(0,140)) + '</p>' +
-      '<div class="article-card-date">' + esc(a.brandName||'') + (date ? ' · ' + date : '') + '</div>' +
+      /* A-842: 스폰서 라벨 — `for-brands.html` 이 약속한 그 라벨이다. */
+      '<div class="article-card-date">' +
+        '<span class="article-card-sponsored" data-en="Sponsored" data-ko="브랜드 제공">Sponsored</span>' +
+        esc(a.brandName||'') + (date ? ' · ' + date : '') + '</div>' +
       '</div></a>';
   }
   var _lastRows = null;   // A-347: 언어가 바뀌면 이걸로 다시 그린다
