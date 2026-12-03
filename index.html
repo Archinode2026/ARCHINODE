@@ -932,13 +932,23 @@ input, select, textarea { font-family: inherit; }
   <div class="container">
     <!-- 원형 카테고리 — 가로로 넘치면 스크롤 -->
     <div class="section-header fade-in">
-      <h2 class="section-title" data-en="Products" data-ko="제품">Products</h2>
-      <a href="categories.html" class="section-link" data-en="View All" data-ko="전체 보기">View All <i class="fas fa-arrow-right"></i></a>
+      <!-- ★★ A-832(브론즈 78차 상-3): 제목이 「제품」이었는데 아래 타일은 **제품이
+           아니라 카테고리 링크**다. 승인 제품 0건 위에 「제품」이라는 제목과 완성된
+           사진이 올라가 있어, 손님은 제품 목록으로 읽고 첫 클릭에서 아님을 안다 —
+           A-697·A-726 이 숫자로 한 번 깨뜨린 그 신뢰를 사진으로 다시 깨는 자리였다.
+           승리님 결정 「하는 일로 바꾼다」에 따라 **있는 것의 이름**으로 적는다. -->
+      <h2 class="section-title" data-en="Browse by category" data-ko="카테고리로 둘러보기">Browse by category</h2>
+      <a href="categories.html" class="section-link" data-en="All categories" data-ko="카테고리 전체">All categories <i class="fas fa-arrow-right"></i></a>
     </div>
   </div>
   <!-- 실제 제품이 등록되면 이 타일들을 제품 카드로 교체한다.
        지금은 사진만 둔다 — 없는 브랜드·제품명을 지어넣지 않기 위해서. -->
   <div class="cat-grid">
+    <!-- A-832: 여기 있던 **두 번째 10장을 걷었다.** 10개 카테고리가 정확히 두
+         번씩 반복돼 화면 읽기 도구가 「가구」·「욕실」…을 **두 번씩 말했고**,
+         사진 20장이 「제품 20개」로 읽혔다. style.css:2361 의 주석 자신이
+         「10장 전부 같은 크기」라고 설계 의도를 적어 두었다 — 그 10장으로
+         되돌린다. 4열 격자라 마지막 줄에 2장이 남는다. -->
     <a href="categories/furniture.html" class="cat-card fade-in" aria-label="Furniture" data-en-aria-label="Furniture" data-ko-aria-label="가구">
       <img loading="lazy" src="assets/photos/photo-1586023492125-27b2c045efd7-600.jpg" alt="">
     </a>
@@ -969,36 +979,6 @@ input, select, textarea { font-family: inherit; }
     <a href="categories/construction.html" class="cat-card fade-in" aria-label="Construction" data-en-aria-label="Construction" data-ko-aria-label="건축자재">
       <img loading="lazy" src="assets/photos/photo-1538485399081-7191377e8241-600.jpg" alt="">
     </a>
-    <a href="categories/furniture.html" class="cat-card fade-in" aria-label="Furniture" data-en-aria-label="Furniture" data-ko-aria-label="가구">
-      <img loading="lazy" src="assets/photos/photo-1505693416388-ac5ce068fe85-600.jpg" alt="">
-    </a>
-    <a href="categories/bathroom.html" class="cat-card fade-in" aria-label="Bathroom" data-en-aria-label="Bathroom" data-ko-aria-label="욕실">
-      <img loading="lazy" src="assets/photos/photo-1571902943202-507ec2618e8f-600.jpg" alt="">
-    </a>
-    <a href="categories/outdoor.html" class="cat-card fade-in" aria-label="Outdoor" data-en-aria-label="Outdoor" data-ko-aria-label="아웃도어">
-      <img loading="lazy" src="assets/photos/photo-1586105251261-72a756497a11-600.jpg" alt="">
-    </a>
-    <a href="categories/lighting.html" class="cat-card fade-in" aria-label="Lighting" data-en-aria-label="Lighting" data-ko-aria-label="조명">
-      <img loading="lazy" src="assets/photos/photo-1591405351990-4726e331f141-600.jpg" alt="">
-    </a>
-    <a href="categories/kitchen.html" class="cat-card fade-in" aria-label="Kitchen" data-en-aria-label="Kitchen" data-ko-aria-label="주방">
-      <img loading="lazy" src="assets/photos/photo-1593062096033-9a26b09da705-600.jpg" alt="">
-    </a>
-    <a href="categories/office.html" class="cat-card fade-in" aria-label="Office" data-en-aria-label="Office" data-ko-aria-label="오피스">
-      <img loading="lazy" src="assets/photos/photo-1616594039964-ae9021a400a0-600.jpg" alt="">
-    </a>
-    <a href="categories/finishes.html" class="cat-card fade-in" aria-label="Finishes" data-en-aria-label="Finishes" data-ko-aria-label="마감재">
-      <img loading="lazy" src="assets/photos/photo-1604014237800-1c9102c219da-600.jpg" alt="">
-    </a>
-    <a href="categories/wellness.html" class="cat-card fade-in" aria-label="Wellness" data-en-aria-label="Wellness" data-ko-aria-label="웰니스">
-      <img loading="lazy" src="assets/photos/photo-1620626011761-996317b8d101-600.jpg" alt="">
-    </a>
-    <a href="categories/decor.html" class="cat-card fade-in" aria-label="Decor" data-en-aria-label="Decor" data-ko-aria-label="데코">
-      <img loading="lazy" src="assets/photos/photo-1605276373954-0c4a0dac5b12-600.jpg" alt="">
-    </a>
-    <a href="categories/construction.html" class="cat-card fade-in" aria-label="Construction" data-en-aria-label="Construction" data-ko-aria-label="건축자재">
-      <img loading="lazy" src="assets/photos/photo-1611273426858-450d8e3c9fce-600.jpg" alt="">
-    </a>
   </div>
   <div class="container cat-more">
     <a href="categories.html" class="pill-btn fade-in" data-en="View all categories" data-ko="카테고리 전체 보기">View all categories <i class="fas fa-arrow-right"></i></a>
@@ -1019,17 +999,28 @@ input, select, textarea { font-family: inherit; }
   <div class="container">
     <div style="text-align:center;margin-bottom:32px;">
       <div style="font-size:0.72rem;font-weight:700;letter-spacing:0.2em;color:#7a5c32;text-transform:uppercase;margin-bottom:12px;" data-en="Korean Network" data-ko="한국 네트워크">Korean Network</div>
-      <h2 style="font-size:1.8rem;font-weight:700;letter-spacing:-0.02em;color:#332e27;" data-en="Trusted by Korean architects, designers, and industry associations" data-ko="한국 건축가·디자이너·업계 협회의 신뢰">Trusted by Korean architects, designers, and industry associations</h2>
-      <p style="font-size:0.95rem;color:#666;line-height:1.7;max-width:640px;margin:14px auto 0;" data-en="ARCHINODE operates within an active Korean professional network — architecture studios, interior designers, builders, and industry associations. Formal patronage logos will be added here as partnerships are finalized." data-ko="ARCHINODE는 한국 건축 스튜디오·인테리어 디자이너·시공사·업계 협회와의 활동적인 네트워크 안에서 운영됩니다. 공식 파트너십 확정에 따라 이 자리에 로고가 추가됩니다.">ARCHINODE operates within an active Korean professional network — architecture studios, interior designers, builders, and industry associations. Formal patronage logos will be added here as partnerships are finalized.</p>
+      <!-- ★★ A-832(브론즈 78차 상-4): 이 제목은 「신뢰」를 말했는데 **승인 브랜드 0개 ·
+           협회 0곳**이었다. 그리고 아래 줄에 **ARCHINODE 자신이 걸려 있었다** — 자기
+           신뢰 띠에 자기 이름을 거는 것이다. 승리님 결정 「하는 일로 바꾼다」에 따라,
+           남이 주는 신뢰가 아니라 **우리가 실제로 가진 것**을 말한다: 창업자가 한국에서
+           브랜드를 직접 운영한다는 사실이다(about.html:185-186 이 이미 밝힌 것). -->
+      <h2 style="font-size:1.8rem;font-weight:700;letter-spacing:-0.02em;color:#332e27;" data-en="Built by people who run design brands in Korea" data-ko="한국에서 브랜드를 운영해 온 사람들이 만듭니다">Built by people who run design brands in Korea</h2>
+      <p style="font-size:0.95rem;color:#666;line-height:1.7;max-width:640px;margin:14px auto 0;" data-en="ARCHINODE&rsquo;s founder runs exterior shading, outdoor furniture, and glass brands in Korea — so we know what it takes to get a material written into a Korean drawing. Association and partner logos will be added here as those partnerships are confirmed." data-ko="ARCHINODE 창업자는 한국에서 외부차양·아웃도어 가구·유리 브랜드를 직접 운영합니다 — 자재 하나가 한국 도면에 올라가기까지 무엇이 필요한지 겪어 봤다는 뜻입니다. 업계 협회·파트너 로고는 확정되는 대로 이 자리에 추가됩니다.">ARCHINODE&rsquo;s founder runs exterior shading, outdoor furniture, and glass brands in Korea &mdash; so we know what it takes to get a material written into a Korean drawing. Association and partner logos will be added here as those partnerships are confirmed.</p>
     </div>
-    <!-- 로고 자리 (한울님이 실 파트너 로고 제공 시 여기 배치) -->
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:24px;align-items:center;max-width:1000px;margin:0 auto;">
-      <!-- 실제 로고 6~10개 채우기 예정. 지금은 이한울 대표 브랜드 4개로 채움 -->
+    <!-- 로고 자리 (한울님이 실 파트너 로고 제공 시 여기 배치)
+         A-832: 세 가지를 고쳤다.
+         ① **ARCHINODE 를 뺐다** — 자기 신뢰 띠에 자기 이름을 걸지 않는다.
+         ② 이 세 이름이 **무엇인지 적었다.** 전에는 설명 없이 떠 있어서 손님이
+            파트너나 고객으로 읽었다. 실제로는 창업자가 운영하는 브랜드다
+            (about.html:185-186 — OSKA 설립, SIGNITY·GLASST 운영).
+         ③ **「+ 협회 로고 예정」을 걷었다** — 그것만 주석이 아니라 **화면에
+            그려지는 글자**여서, 손님이 「아직 아무것도 없다」를 디자인된 자리에서
+            직접 읽었다. 같은 뜻은 위 문단이 이미 정직하게 말한다. -->
+    <div style="font-size:0.68rem;font-weight:700;letter-spacing:0.16em;color:#9a8e7d;text-transform:uppercase;text-align:center;margin-bottom:14px;" data-en="Brands our founder operates" data-ko="창업자가 운영하는 브랜드">Brands our founder operates</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:24px;align-items:center;max-width:680px;margin:0 auto;">
       <div style="text-align:center;color:#6b6459;font-size:0.85rem;font-weight:600;padding:20px 8px;">OSKA</div>
       <div style="text-align:center;color:#6b6459;font-size:0.85rem;font-weight:600;padding:20px 8px;">SIGNITY</div>
       <div style="text-align:center;color:#6b6459;font-size:0.85rem;font-weight:600;padding:20px 8px;">GLASST</div>
-      <div style="text-align:center;color:#6b6459;font-size:0.85rem;font-weight:600;padding:20px 8px;">ARCHINODE</div>
-      <div style="text-align:center;color:#6b6459;font-size:0.72rem;padding:20px 8px;font-style:italic;" data-en="+ association logos" data-ko="+ 협회 로고 예정">+ association logos</div>
     </div>
   </div>
 </section>
