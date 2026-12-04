@@ -250,7 +250,13 @@
         <div class="benefit-card">
             <i class="fas fa-tags"></i>
             <h3 data-en="First 3 Months Free" data-ko="첫 3개월 무료">First 3 Months Free</h3>
-            <p data-en="Your first three months are free. Brand profile, product gallery, and contact — all included." data-ko="처음 3개월은 무료입니다. 브랜드 프로필, 제품 갤러리, 연락처 모두 포함됩니다.">Your first three months are free. Brand profile, product gallery, and contact — all included.</p>
+            <!-- ★ A-843(브론즈 79차 중-2): 기산일이 **빠져 있었다.** A-820 이
+                 `submit-trend.html` 에서 바로 이 모호함을 고쳤다 — 「신청 → 승인 대기」
+                 순서로 읽으면 무료가 **신청한 날** 시작하는 것으로 보인다는 것.
+                 그 교훈이 **신청 쪽(여기)에는 오지 않았다.** 심사에 사흘 걸리면
+                 브랜드는 그 사흘을 깎였다고 느낀다 — 기산일을 승인일로 정한 까닭이
+                 바로 그 반대였다. 약관 제5조와 `free-period.js` 가 「승인일로부터」다. -->
+            <p data-en="Your first three months are free, counted from the day we approve your brand. Brand profile, product gallery, and contact — all included." data-ko="처음 3개월은 무료이고, 승인된 날부터 시작합니다. 브랜드 프로필, 제품 갤러리, 연락처 모두 포함됩니다.">Your first three months are free, counted from the day we approve your brand. Brand profile, product gallery, and contact &mdash; all included.</p>
         </div>
         <div class="benefit-card">
             <i class="fas fa-chart-line"></i>
@@ -277,7 +283,13 @@
         <div class="process-step">
             <div class="step-number">3</div>
             <h3 data-en="Admin Review" data-ko="관리자 검토">Admin Review</h3>
-            <p data-en="Our team reviews and approves within 1–3 days." data-ko="당사 팀이 1~3일 내에 검토 및 승인합니다.">Our team reviews and approves within 1–3 days.</p>
+            <!-- ★ A-843(브론즈 79차 중-1): 「1~3 **일**」이었다. 같은 쪽의 성공 화면은
+                 「1~3 **영업일**」이고, 같은 약속을 말하는 나머지 셋도 전부 영업일이다
+                 (`for-brands.html` · `submit-trend.html` · 접수 메일) — **넷 대 하나**라
+                 이 줄이 틀렸다. 손님은 폼 **위에서** 이 줄을 먼저 읽고 제출한 뒤
+                 성공 화면에서 다른 말을 읽는다. 금요일 신청이면 사흘 어긋난다.
+                 A-734(B62-2)가 메일 쪽 「2-3」을 같은 셈으로 고쳤는데 이 줄은 안 봤다. -->
+            <p data-en="Our team reviews and approves within 1–3 business days." data-ko="당사 팀이 1~3 영업일 내에 검토 및 승인합니다.">Our team reviews and approves within 1&ndash;3 business days.</p>
         </div>
         <div class="process-step">
             <div class="step-number">4</div>
@@ -570,7 +582,7 @@
         <p data-en="Our team will review your application within 1–3 business days. Once approved, your brand page will go live on ARCHINODE." data-ko="저희 팀이 1~3 영업일 내에 신청을 검토합니다. 승인되면 브랜드 페이지가 ARCHINODE에 공개됩니다.">Our team will review your application within 1–3 business days. Once approved, your brand page will go live on ARCHINODE.</p>
         <a href="auth/login.html" class="portal-btn" data-en="Go to Brand Portal " data-ko="브랜드 포털 바로가기 ">Go to Brand Portal <i class="fas fa-arrow-right"></i></a>
         <p style="margin-top:28px;font-size:0.9rem;color:#5d564c;">
-          <span data-en="New to ARCHINODE? Read our " data-ko="ARCHINODE 처음이신가요? ">New to ARCHINODE? Read our </span><a href="brand-guide.html" style="color:var(--accent-ink);font-weight:600;border-bottom:1px solid rgba(160,124,74,0.4);" data-en="5-minute Brand Guide" data-ko="5분 브랜드 가이드">5-minute Brand Guide</a><span data-en=" to get started." data-ko="를 확인하세요."> to get started.</span>
+          <span data-en="New to ARCHINODE? Read our " data-ko="ARCHINODE 처음이신가요? ">New to ARCHINODE? Read our </span><a href="brand-guide.html" style="color:var(--accent-ink);font-weight:600;border-bottom:1px solid rgba(160,124,74,0.4);" data-en="5-step Brand Guide" data-ko="5단계 브랜드 가이드">5-step Brand Guide</a><span data-en=" to get started." data-ko="를 확인하세요."> to get started.</span>
         </p>
     </div>
 </section>
@@ -856,10 +868,24 @@ form.addEventListener('submit', async function(e) {
 
     const email = document.getElementById('email').value.trim();
     const brandName = document.getElementById('brandName').value.trim();
-    const tempPassword = generatePassword(brandName);
-    const baseSlug = slugify(brandName);
-
+    /* ★★ A-843(브론즈 79차 중-15): 이 두 줄이 `try` **밖**에 있었다.
+       `generatePassword()` 는 `crypto.getRandomValues` 가 없으면 **일부러 던진다** —
+       「조용히 약한 값으로 떨어지지 않는다」는 그 판단은 옳다. 그런데 던짐을 받을
+       `catch` 가 없으면 ① 오류 상자가 안 뜨고 ② 아래 `catch` 의
+       `submitBtn.disabled = false` 에 **닿지 못해** 단추가 「Creating your account…」
+       에서 **영구히 잠긴다.** 손님이 할 수 있는 일은 새로고침뿐이고, 새로고침하면
+       **필수 7칸과 카테고리가 전부 사라진다**(A-614 가 적은 그 손실 —
+       `beforeunload` 는 묻기만 하고 저장하지 않는다).
+       ☆ 일어날 확률은 낮다(`getRandomValues` 는 비보안 컨텍스트에도 있다). 그래도
+         **코드가 이 던짐을 설계로 기대하는데 받을 자리가 없는 것**은 모양이 틀렸다 —
+         단추를 잠갔다면 되돌리기는 **모든 길**에 있어야 한다(B70-4·A-783·B73-2 가
+         같은 결을 세 번 고쳤다).
+       ☆☆ 옮겨도 안전한지 확인했다: `tempPassword` 는 885행과 1060행에서만 쓰이고
+         **둘 다 이 `try`(862~1068) 안**이다. `baseSlug` 도 안에서만 쓰인다. */
     try {
+        const tempPassword = generatePassword(brandName);
+        const baseSlug = slugify(brandName);
+
         // A-004(2026-11-03): reCAPTCHA v3 — 토큰 발급 + 서버(Netlify Function)에서 검증, 낮은 점수면 중단
         const captchaToken = await archinodeWithTimeout(
             archiCaptcha('list_your_brand'),

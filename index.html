@@ -368,7 +368,14 @@ input, select, textarea { font-family: inherit; }
 .brand-item:hover { color: var(--black); }
 
 /* ===== FEATURED PRODUCTS ===== */
-.featured { padding: 100px 0; }
+/* ★ A-843: `.featured` 를 지웠다 — 이 쪽 어디에서도 `class="featured"` 를 쓰지
+   않는다(저장소 전수 0건). **원래 죽은 규칙**이었는데, `check-dead-css.py` 가
+   다른 쪽 **본문에 있던 「featured」라는 낱말**(for-brands 의 「Be featured in
+   ARCHINODE Magazine…」)을 쓰임으로 세어 가려 주고 있었다. A-843 에서 그 문구를
+   걷자 드러났다.
+   ☆ 배운 것: 이 검사기의 「쓰임」은 `class=` 밖의 낱말까지 긁으므로, **본문의
+     우연한 낱말이 죽은 규칙을 살아 있는 것처럼 보이게** 할 수 있다. 검사기 자신의
+     주석이 걱정한 「결함처럼 보이는 것」의 거울상이다 — 여기 적어 둔다. */
 .products-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);

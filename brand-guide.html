@@ -165,7 +165,15 @@
 <section class="bg-hero">
   <div class="container">
     <div class="eyebrow">Brand Guide — Getting Started</div>
-    <h1>Your listing is approved.<br>Here is how to make it work for you.</h1>
+    <!-- ★★ A-843(브론즈 79차 중-3): 「**당신은 승인되었습니다**」라고 단언했는데,
+         이 쪽은 **승인 대기 중인 신청자도 읽는다**: ① 제출 직후 성공 화면이 링크한다
+         (그때 status 는 `pending`) ② 접수 확인 메일이 「While you wait, our short
+         Brand Guide walks through…」로 링크한다 ③ 사이트맵에 있고 `noindex` 가 없어
+         **검색에서 누구나** 들어온다. 승인 대기 중인 브랜드가 「승인되었습니다 →
+         로그인해 제품을 올리세요」를 읽고 들어가면 `Add Product` 단추가 **비활성**
+         이고 「승인되면 올릴 수 있습니다. 현재 상태: pending」이 붙어 있다.
+         양쪽에 맞는 말로 적는다 — 승인 뒤에 할 일을 **앞으로** 말한다. -->
+    <h1>Once your listing is approved,<br>here is how to make it work for you.</h1>
     <p>A short, practical guide for European design and architecture brands who have just joined ARCHINODE. Five steps, no jargon, roughly one hour of your time to be fully set up.</p>
   </div>
 </section>
@@ -173,7 +181,7 @@
 <!-- INTRO -->
 <section class="bg-intro">
   <div class="container">
-    <p>Welcome to ARCHINODE. Your application has been reviewed and approved by our team. From this point on, your brand is discoverable by Korean architects, interior designers, specifiers, and developers who are actively searching for European design partners. This guide walks you through what to do next — from your first login to your first specifier inquiry.</p>
+    <p>Welcome to ARCHINODE. Once our team has reviewed and approved your application, your brand is discoverable by Korean architects, interior designers, specifiers, and developers who are actively searching for European design partners. This guide walks you through what to do next — from your first login to your first specifier inquiry.</p>
     <p>If anything is unclear as you go, reach out through our <a href="contact.html">contact page</a>.</p>
   </div>
 </section>
@@ -218,8 +226,20 @@
         <p>Fill in these fields inside the Brand Portal:</p>
         <ul>
           <li><strong>Brand story</strong> — one to two paragraphs. Where you come from, what you make, what makes you distinct. Write for a professional audience, not for consumers.</li>
-          <li><strong>Hero image</strong> — one high-resolution image (landscape orientation, minimum 1600 pixels wide) that represents your brand. Interior shots, product-in-context, or manufacturing details all work well.</li>
-          <li><strong>Logo</strong> — a clean, transparent-background PNG or SVG works best. Displayed on your brand page and in search results.</li>
+          <!-- ★ A-843(브론즈 79차 중-6③): 「Fill in these fields **inside** the Brand
+               Portal」 아래에 있어서 **올리는 자리**로 읽혔는데, 히어로는 포털에서
+               `type="url"` **주소 입력 칸**이다(`editHeroImage`) — 업로드가 있는 것은
+               로고뿐이다. 가이드대로 올리려다 막히면 브랜드는 자기가 잘못한 줄 안다.
+               그대로 적는다: 주소를 적는 칸이고, 그래서 어딘가에 올려 둔 그림이
+               필요하다. -->
+          <li><strong>Hero image</strong> — a link to one high-resolution image (landscape orientation, minimum 1600 pixels wide) that represents your brand. The portal takes a URL here, not an upload, so host the file somewhere your team controls. Interior shots, product-in-context, or manufacturing details all work well.</li>
+          <!-- ★ A-843(브론즈 79차 중-6②): 「PNG **or SVG** works best」였는데
+               포털의 로고 업로더는 `accept="image/jpeg,image/png,image/webp"` 로
+               **SVG 를 받지 않는다.** 가이드가 권하는 형식이 업로더에서 거부된다 —
+               가이드대로 하다 막히면 **막힌 브랜드는 자기가 잘못한 줄 안다.**
+               업로더를 늘리는 것은 기능 변경이라(SVG 는 스크립트를 담을 수 있어
+               보안 판단이 따른다) 가이드를 포털에 맞춘다. -->
+          <li><strong>Logo</strong> — a clean, transparent-background PNG works best (JPEG and WebP are also accepted; SVG is not). Displayed on your brand page and in search results.</li>
           <li><strong>Categories</strong> — you selected these at application. Adjust anytime.</li>
           <li><strong>Website, Instagram, LinkedIn</strong> — outbound links so interested specifiers can dig deeper.</li>
           <li><strong>Contact person for Korean inquiries</strong> — usually your export manager or business development lead.</li>
@@ -242,7 +262,11 @@
         <ul>
           <li><strong>Product name and collection</strong> — the name as it appears in your catalog</li>
           <li><strong>Category and subcategory</strong> — this determines where you appear on ARCHINODE</li>
-          <li><strong>Product images</strong> — one main image plus up to five additional views. Product-in-context photos perform better than cutouts</li>
+          <!-- ★ A-843(브론즈 79차 중-6①): 「one main image plus **up to five
+               additional views**」였는데 제품 폼의 이미지 칸은 **`prodImage` 하나뿐**
+               이다 — 추가 뷰를 올릴 자리가 없다. 칸을 늘리는 것은 기능 추가라
+               승리님 결정으로 올리고, 가이드를 포털에 맞춘다. -->
+          <li><strong>Product image</strong> — one main image per product. Product-in-context photos perform better than cutouts</li>
           <li><strong>Materials, finishes, dimensions</strong> — specifiers filter and compare by these fields</li>
           <li><strong>Description</strong> — one paragraph in English is enough. Focus on materials, use cases, and what makes this product distinct</li>
         </ul>
@@ -261,7 +285,9 @@
         <div class="step-time">20 min</div>
       </div>
       <div class="step-body">
-        <p>The Brand Articles on ARCHINODE is where you tell your story in your own words — not a product pitch, but a piece of professional journalism about your work. Recent projects, design philosophy, a designer collaboration, a new collection announcement, or a behind-the-scenes look at how something is made.</p>
+        <!-- A-843: 「The Brand Articles … **is**」 — 복수 주어에 단수 동사다.
+             「Magazine is where…」를 이름만 기계로 치환한 흔적이다(브론즈 79차 중-10). -->
+        <p>Brand Articles on ARCHINODE are where you tell your story in your own words — not a product pitch, but a piece of professional journalism about your work. Recent projects, design philosophy, a designer collaboration, a new collection announcement, or a behind-the-scenes look at how something is made.</p>
         <p>From the Brand Portal, open <strong>Write Article</strong> and use the block editor:</p>
         <ul>
           <li>Alternate <strong>text blocks</strong> and <strong>image blocks</strong> in any order you like</li>
@@ -291,7 +317,7 @@
                ☆ 메일을 **새로 보내게 만드는 것은 하지 않았다** — 지금 Resend 키를 바꿔야
                  하는 시점이라(승리님 할일 1번) 발송 경로를 늘리면 그 교체와 겹친다.
                  승리님 결정거리로 올리고, 여기서는 **약속을 사실로** 맞춘다. -->
-          Articles are reviewed by our editorial team, usually within 3&ndash;5 business days. We do not email you about the outcome &mdash; open the Brand Articles tab in your portal, where the status (approved, changes requested, or declined) and any editor notes appear. Once approved, your article is published to the Brand Articles and linked from your brand page.</p>
+          Articles are reviewed by our editorial team, usually within 3&ndash;5 business days. We do not email you about the outcome &mdash; open the Brand Articles tab in your portal, where the status (approved, changes requested, or declined) and any editor notes appear. Once approved, your article is published in Brand Articles and linked from your brand page.</p>
         <div class="step-tip">
           <!-- ★★ A-841(브론즈 79차 상-7): 여기 있던 「published stories 가 있는 브랜드가
                **약 3배** 더 문의받는다」를 걷었다. 지금 **승인 브랜드 0개 · 승인 제품 2개
@@ -353,7 +379,9 @@
   <div class="container">
     <div class="badge">The listing rate</div>
     <h2>List your brand and start reaching Korean specifiers.</h2>
-    <p>Every brand gets its <strong>first three months free</strong>. After that the listing is <strong>€10 a month, or €100 a year</strong> — one plan, no tiers and no upsell. Use the free window to fill in your profile and your first products, so the paid months start with a page that already works.</p>
+    <!-- ★ A-843(브론즈 79차 중-2): 기산일이 빠져 있었다. 이 쪽은 **승인 직후**에
+         읽는 쪽이라 더 중요하다 — 약관 제5조와 `free-period.js` 가 「승인일로부터」다. -->
+    <p>Every brand gets its <strong>first three months free</strong>, counted from the day we approve your brand. After that the listing is <strong>&euro;10 a month, or &euro;100 a year</strong> &mdash; one plan, no tiers and no upsell. Use the free window to fill in your profile and your first products, so the paid months start with a page that already works.</p>
   </div>
 </section>
 
