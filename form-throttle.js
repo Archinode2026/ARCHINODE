@@ -299,9 +299,18 @@
        언어를 아는 정본은 `document.documentElement.lang` 이다(A-402). */
     var lang = archiFormLang();
     var seconds = Math.max(1, Math.ceil(remainMs / 1000));
+    /* ★ A-844(브론즈 79차 하-11): 「**방금 제출했습니다**」는 거짓일 수 있다.
+       이 가드는 `submit` 을 **캡처 단계**에서 보므로, 쪽의 자기 검증이 나중에
+       거절하는 경우(「카테고리를 하나 이상」·「제9조에 동의해 주세요」)도 **제출
+       한 번으로 세어 버린다.** 손님이 바로 고쳐 다시 누르면 하지도 않은 제출을
+       했다고 듣는다. 캡처 단계에서 보는 것 자체는 옳다(빠른 반복을 막으려면
+       먼저 서야 한다) — 그러니 **문구를 참으로** 바꾼다. 어느 경우에도 참인 말은
+       「너무 빠르다」이지 「제출했다」가 아니다.
+       ☆ 아래 `archiFormThrottleRelease()` 로 쪽이 「내가 거절했다」고 알려 주면
+         기다림 자체를 없앨 수 있다. */
     var msg = (lang === 'ko')
-      ? ('방금 제출했습니다. ' + seconds + '초 후 다시 시도해 주세요.')
-      : ('You just submitted this. Please try again in ' + seconds + 's.');
+      ? ('조금 빠릅니다. ' + seconds + '초 후 다시 눌러 주세요.')
+      : ('That was quick — please try again in ' + seconds + 's.');
     var el = document.createElement('div');
     el.id = 'archiFormThrottleNotice';
     el.textContent = msg;
@@ -346,6 +355,16 @@
     }
     sessionStorage.setItem(t, String(Date.now()));
   }, true);
+
+  /* ★★ A-844: 쪽이 **자기 검증으로 거절했을 때** 부르는 길. 이 가드는 캡처
+     단계라 「제출이 실제로 진행됐는지」를 알 수 없다 — 쪽만 안다. 거절한 쪽이
+     이걸 부르면 **방금 찍은 시각을 지워**, 손님이 고쳐서 바로 다시 누를 수 있다.
+     안 불러도 동작은 안전하다(그냥 5초를 기다린다) — **선택적 개선**이다. */
+  window.archiFormThrottleRelease = function (form) {
+    try {
+      if (form instanceof HTMLFormElement) sessionStorage.removeItem(tag(form));
+    } catch (e) { /* 사생활 모드에서 sessionStorage 가 던진다 — 기다리면 될 뿐이다 */ }
+  };
 })();
 
 /* ─────────────────────────────────────────────────────────────────────────

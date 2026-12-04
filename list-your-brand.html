@@ -278,7 +278,10 @@
         <div class="process-step">
             <div class="step-number">2</div>
             <h3 data-en="Get Your Account" data-ko="계정 발급">Get Your Account</h3>
-            <p data-en="Instantly receive login credentials for your Brand Portal." data-ko="Brand Portal의 로그인 자격증명을 즉시 받으세요.">Instantly receive login credentials for your Brand Portal.</p>
+            <!-- A-844(브론즈 79차 하-9): 「**receive**」는 메일 수령으로 읽힌다. 임시 비밀번호는
+                 **성공 화면에만** 뜨고 메일로는 안 간다(`brand-guide` 가 「It is **not** sent
+                 by email」로 바로잡아 둔 그 사실). 「발급」이 맞는 말이다. -->
+            <p data-en="Your Brand Portal login is issued on the spot — shown on the next screen, not emailed." data-ko="Brand Portal 로그인 정보가 그 자리에서 발급됩니다 — 다음 화면에 표시되고, 메일로는 보내지 않습니다.">Your Brand Portal login is issued on the spot &mdash; shown on the next screen, not emailed.</p>
         </div>
         <div class="process-step">
             <div class="step-number">3</div>
@@ -848,6 +851,8 @@ form.addEventListener('submit', async function(e) {
     if (selectedCats.length === 0) {
         errorDiv.style.display = 'block';
         lybSay('Please select at least one category.', '카테고리를 하나 이상 선택해 주세요.');
+        /* A-844: 우리가 거절한 것이지 손님이 제출한 것이 아니다 — 쓰로틀을 푼다. */
+        window.archiFormThrottleRelease && window.archiFormThrottleRelease(e.target);
         submitBtn.disabled = false;
         window.setLangText && window.setLangText(submitBtn, "Submit Application", "신청서 제출");
         return;
@@ -860,6 +865,8 @@ form.addEventListener('submit', async function(e) {
         vendorTermsErrorEl.style.display = 'block';
         archiMarkInvalid(vendorTermsEl, vendorTermsErrorEl);
         vendorTermsEl.focus();
+        /* A-844: 같은 까닭 — 우리가 거절했으므로 쓰로틀을 푼다. */
+        window.archiFormThrottleRelease && window.archiFormThrottleRelease(e.target);
         submitBtn.disabled = false;
         window.setLangText && window.setLangText(submitBtn, "Submit Application", "신청서 제출");
         return;
@@ -1150,7 +1157,14 @@ function copyCred(elId, btn) {
         btn.textContent = (document.documentElement.lang !== 'en' ? '✓ 복사했습니다' : '✓ Copied');
         btn.classList.add('copied');
         setTimeout(() => {
-            btn.textContent = 'Copy';
+            /* ★ A-844(브론즈 79차 하-10): 여기서 `'Copy'` 로 되돌려서, 한국어로 보는
+               손님의 「복사」 단추가 **2초 뒤 영어 「Copy」로 바뀌었다.** F-5 가 바로
+               위의 「✓ Copy됨」을 고치면서 **되돌리는 줄은 안 봤다** — 고친 자리 바로
+               옆이 같은 결함을 그대로 들고 있던 셈이다. 단추에 `data-ko="복사"` 가
+               달려 있으므로 그것을 쓴다. */
+            btn.textContent = (document.documentElement.lang !== 'en')
+                ? (btn.getAttribute('data-ko') || '복사')
+                : (btn.getAttribute('data-en') || 'Copy');
             btn.classList.remove('copied');
         }, 2000);
     });

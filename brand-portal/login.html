@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ko">
+<html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -17,9 +17,17 @@
 </style>
 </head>
 <body>
+<!-- ★ A-844(브론즈 79차 하-6): 이 쪽은 **브랜드 쪽 경로**인데 한국어뿐이었다.
+     브랜드는 영어로 본다. 즉시 넘어가므로 보이는 시간은 짧지만, 느린 회선에서는
+     이 한 줄이 유일하게 보이는 글자다 — 거기가 한국어만이면 「이 회사는 영어로
+     일하지 않는다」로 읽힌다(브론즈가 같은 결로 `request-consultation` 의 깨진
+     영어를 올린 것과 같은 판단).
+     ☆ 이 쪽은 `lang.js` 를 싣지 않는 **넘김 전용** 쪽이라 `data-en`/`data-ko` 가
+       돌지 않는다. 그래서 두 언어를 **한 줄에 나란히** 적는다 — 가장 단순하고,
+       어느 언어로 와도 읽힌다. -->
 <p>
-  로그인 창으로 이동합니다…
-  <a href="../auth/login.html">바로 가기</a>
+  Redirecting to the login page… · 로그인 창으로 이동합니다…
+  <a href="../auth/login.html">Go now · 바로 가기</a>
 </p>
 <script>
   // meta refresh 보다 빠르게. replace 로 뒤로가기 루프를 막는다.
